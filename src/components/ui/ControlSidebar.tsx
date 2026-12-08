@@ -16,7 +16,14 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
-import { EspNodeId, EspNodeState, FaultMode, PowerMode } from '../../types/simulation';
+import {
+  EspNodeId,
+  EspNodeState,
+  FaultMode,
+  FLASH_CONFIG,
+  FlashInterval,
+  PowerMode,
+} from '../../types/simulation';
 
 interface ControlSidebarProps {
   nodes: EspNodeState[];
@@ -26,6 +33,8 @@ interface ControlSidebarProps {
   onTogglePi: () => void;
   powerMode: PowerMode;
   onChangePowerMode: (mode: PowerMode) => void;
+  flashInterval: FlashInterval;
+  onChangeFlashInterval: (interval: FlashInterval) => void;
   onSimulateMeshOutage: () => void;
   onSimulateTotalOutage: () => void;
   onRestoreAllNetwork: () => void;
@@ -51,6 +60,8 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
   onTogglePi,
   powerMode,
   onChangePowerMode,
+  flashInterval,
+  onChangeFlashInterval,
   onSimulateMeshOutage,
   onSimulateTotalOutage,
   onRestoreAllNetwork,
@@ -69,7 +80,11 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
 }) => {
   const selected = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
   const sampleProgress = (simSeconds % 10) * 10;
-  const flushProgress = Math.round(((simSeconds % 60) / 60) * 100);
+  const flushCycle = flashInterval === '10s' ? 10 : 60;
+  const flushProgress = Math.round(((simSeconds % flushCycle) / flushCycle) * 100);
+  const flashUsedKb = ((selected.flashQueue.length * FLASH_CONFIG.structBytes) / 1024).toFixed(2);
+  const maxOfflineDays =
+    flashInterval === '10s' ? FLASH_CONFIG.daysAt10s : FLASH_CONFIG.daysAt60s;
 
   return (
     <aside className="flex h-full w-[360px] flex-col border-l border-slate-200 bg-[#FAF5EC]/95 backdrop-blur-md">
@@ -128,8 +143,10 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
           <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200">
             <div className="flex justify-between text-slate-500">
-              <span>Ghi Flash & Gửi (60s)</span>
-              <span className="font-mono font-bold text-orange-600">{simSeconds % 60}s</span>
+              <span>Ghi Flash ({flashInterval})</span>
+              <span className="font-mono font-bold text-orange-600">
+                {simSeconds % flushCycle}s
+              </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
@@ -345,18 +362,49 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
             </div>
           </div>
 
-          {/* Flash Queue & Mesh Toggle */}
-          <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px]">
-            <div className="flex items-center gap-1.5 text-slate-700">
-              <HardDrive className="h-3.5 w-3.5 text-amber-600" />
-              <span>Hàng đợi Flash:</span>
-              <span className="font-mono font-bold text-amber-700">
-                {selected.flashQueue.length} bản ghi
+          {/* Flash Queue & LittleFS Config */}
+          <div className="space-y-1.5 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-[11px]">
+            <div className="flex items-center justify-between text-slate-800">
+              <div className="flex items-center gap-1.5 font-bold">
+                <HardDrive className="h-3.5 w-3.5 text-amber-600" />
+                <span>LittleFS ({FLASH_CONFIG.littleFsFreeKb} KB trống)</span>
+              </div>
+              <span className="font-mono text-[10px] font-bold text-amber-800">
+                {selected.flashQueue.length.toLocaleString()} /{' '}
+                {FLASH_CONFIG.maxRecords.toLocaleString()}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400">
-              Mẫu: {selected.samples.length}/6
-            </span>
+            <div className="flex items-center justify-between text-[10px] text-slate-600">
+              <span>Struct nhị phân: {FLASH_CONFIG.structBytes} byte</span>
+              <span className="font-mono">
+                {flashUsedKb} KB / {FLASH_CONFIG.littleFsFreeKb} KB
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 pt-0.5">
+              <button
+                onClick={() => onChangeFlashInterval('10s')}
+                className={`rounded px-2 py-1 text-[10px] font-bold transition ${
+                  flashInterval === '10s'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                10s/lần (13.8 ngày)
+              </button>
+              <button
+                onClick={() => onChangeFlashInterval('60s')}
+                className={`rounded px-2 py-1 text-[10px] font-bold transition ${
+                  flashInterval === '60s'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                1p/lần (83.0 ngày)
+              </button>
+            </div>
+            <div className="text-[10px] font-semibold text-amber-900">
+              ✓ Lưu tối đa {maxOfflineDays} ngày khi mất kết nối trung tâm
+            </div>
           </div>
 
           <button

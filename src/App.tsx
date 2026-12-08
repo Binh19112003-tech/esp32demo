@@ -77,6 +77,8 @@ export function App() {
         onTogglePi={sim.togglePiOnline}
         powerMode={sim.powerMode}
         onChangePowerMode={sim.changePowerMode}
+        flashInterval={sim.flashInterval}
+        onChangeFlashInterval={sim.changeFlashInterval}
         onSimulateMeshOutage={sim.simulateMeshOutage}
         onSimulateTotalOutage={sim.simulateTotalNetworkOutage}
         onRestoreAllNetwork={sim.restoreAllNetwork}
@@ -100,6 +102,7 @@ export function App() {
         onClose={() => setDashboardOpen(false)}
         nodes={sim.nodes}
         piOnline={sim.piOnline}
+        flashInterval={sim.flashInterval}
         dbRecords={sim.dbRecords}
         logs={sim.logs}
         auditTrail={sim.auditTrail}

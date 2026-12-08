@@ -4,6 +4,19 @@ export type FaultMode = 'none' | 'physics_error' | 'heater_stuck' | 'cross_check
 
 export type PowerMode = 'ac' | 'ups' | 'blackout';
 
+export type FlashInterval = '10s' | '60s';
+
+export const FLASH_CONFIG = {
+  chipTotalKb: 4096,
+  codeUsedKb: 327,
+  littleFsTotalKb: 1408,
+  littleFsFreeKb: 1400,
+  structBytes: 12,
+  maxRecords: 119466,
+  daysAt10s: 13.8,
+  daysAt60s: 83.0,
+} as const;
+
 export type RouteStatus =
   | 'direct'
   | 'mesh:esp-1'

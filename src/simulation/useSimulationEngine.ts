@@ -4,6 +4,8 @@ import {
   EspNodeId,
   EspNodeState,
   FaultMode,
+  FLASH_CONFIG,
+  FlashInterval,
   PacketVisual,
   PiDatabaseRecord,
   PowerMode,
@@ -142,6 +144,7 @@ export function useSimulationEngine() {
   const [nodes, setNodes] = useState<EspNodeState[]>(INITIAL_NODES);
   const [piOnline, setPiOnline] = useState(true);
   const [powerMode, setPowerMode] = useState<PowerMode>('ac');
+  const [flashInterval, setFlashInterval] = useState<FlashInterval>('10s');
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState<1 | 5 | 20>(5);
   const [simSeconds, setSimSeconds] = useState(0);
@@ -188,6 +191,9 @@ export function useSimulationEngine() {
 
   const powerModeRef = useRef(powerMode);
   powerModeRef.current = powerMode;
+
+  const flashIntervalRef = useRef(flashInterval);
+  flashIntervalRef.current = flashInterval;
 
   const pushLog = useCallback(
     (source: string, level: SystemLog['level'], message: string) => {
@@ -244,7 +250,8 @@ export function useSimulationEngine() {
     if (powerModeRef.current === 'blackout') return;
 
     const isSampleTick = simSeconds % 10 === 0;
-    const isFlushTick = simSeconds % 60 === 0;
+    const isFlushTick =
+      flashIntervalRef.current === '10s' ? simSeconds % 10 === 0 : simSeconds % 60 === 0;
 
     setNodes((prevNodes) => {
       let anyCrossCheckError: string | null = null;
@@ -291,10 +298,12 @@ export function useSimulationEngine() {
 
         let nextQueue = [...node.flashQueue];
 
-        // Every 1 minute (6 samples): aggregate Avg/Min/Max & write to Flash Queue
-        if (isFlushTick && nextSamples.length > 0) {
-          const temps = nextSamples.map((s) => s.temp);
-          const rhs = nextSamples.map((s) => s.rh);
+        // Write 12-byte binary struct to LittleFS Flash Queue (10s or 60s mode)
+        if (isFlushTick && nextSamples.length > 0 && nextQueue.length < FLASH_CONFIG.maxRecords) {
+          const sourceSamples =
+            flashIntervalRef.current === '10s' ? [nextSamples[nextSamples.length - 1]] : nextSamples;
+          const temps = sourceSamples.map((s) => s.temp);
+          const rhs = sourceSamples.map((s) => s.rh);
           const record = {
             id: `${node.id}-${simSeconds}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             nodeId: node.id,
@@ -306,7 +315,7 @@ export function useSimulationEngine() {
             minRh: Math.min(...rhs),
             maxRh: Math.max(...rhs),
             ts: Date.now(),
-            samplesCount: nextSamples.length,
+            samplesCount: sourceSamples.length,
             heartbeat: node.heartbeatCount + 1,
           };
           nextQueue.push(record);
@@ -399,10 +408,14 @@ export function useSimulationEngine() {
 
         return nodesAfterAck;
       } else if (isFlushTick) {
+        const modeLabel =
+          flashIntervalRef.current === '10s'
+            ? '10s/lần (12B struct • tối đa 13.8 ngày)'
+            : '1 phút/lần (12B struct • tối đa 83.0 ngày)';
         pushLog(
-          'FLASH-QUEUE',
+          'LITTLEFS-FLASH',
           'error',
-          'Mất kết nối Raspberry Pi! Các ESP32 đã lưu bản ghi 1 phút (Avg/Min/Max) vào bộ nhớ Flash nội bộ.'
+          `Mất kết nối trung tâm dữ liệu! Đang ghi bản ghi nhị phân vào LittleFS [${modeLabel}].`
         );
       }
 
@@ -582,11 +595,26 @@ export function useSimulationEngine() {
     );
   }, [pushLog]);
 
+  const changeFlashInterval = useCallback(
+    (interval: FlashInterval) => {
+      setFlashInterval(interval);
+      const desc =
+        interval === '10s'
+          ? '10s ghi 1 lần (12B struct → 119,466 bản ghi = 13.8 ngày offline)'
+          : '1 phút ghi 1 lần (12B struct → 119,466 bản ghi = 83.0 ngày offline)';
+      pushLog('LITTLEFS', 'info', `Cấu hình chu kỳ ghi Flash: ${desc}`);
+      pushAudit('FLASH_CONFIG', 'ESP32-LITTLEFS', desc);
+    },
+    [pushLog, pushAudit]
+  );
+
   return {
     nodes,
     piOnline,
     powerMode,
     changePowerMode,
+    flashInterval,
+    changeFlashInterval,
     simulateMeshOutage,
     simulateTotalNetworkOutage,
     restoreAllNetwork,

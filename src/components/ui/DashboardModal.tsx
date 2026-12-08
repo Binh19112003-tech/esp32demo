@@ -11,7 +11,14 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { AuditEntry, EspNodeState, PiDatabaseRecord, SystemLog } from '../../types/simulation';
+import {
+  AuditEntry,
+  EspNodeState,
+  FLASH_CONFIG,
+  FlashInterval,
+  PiDatabaseRecord,
+  SystemLog,
+} from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
 
 interface DashboardModalProps {
@@ -19,6 +26,7 @@ interface DashboardModalProps {
   onClose: () => void;
   nodes: EspNodeState[];
   piOnline: boolean;
+  flashInterval: FlashInterval;
   dbRecords: PiDatabaseRecord[];
   logs: SystemLog[];
   auditTrail: AuditEntry[];
@@ -31,6 +39,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   onClose,
   nodes,
   piOnline,
+  flashInterval,
   dbRecords,
   logs,
   auditTrail,
@@ -64,7 +73,8 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                 Hệ thống Giám sát Nhiệt Ẩm Kế Y Tế (WHO TRS 961 / GSP)
               </h2>
               <p className="text-xs text-slate-500">
-                Máy chủ cục bộ Raspberry Pi • Tự động định tuyến Mesh khi mất mạng
+                Máy chủ cục bộ Raspberry Pi • LittleFS {FLASH_CONFIG.littleFsFreeKb} KB (12B struct:{' '}
+                {flashInterval === '10s' ? '13.8 ngày @10s' : '83.0 ngày @1p'})
               </p>
             </div>
           </div>

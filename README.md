@@ -10,7 +10,10 @@ Mô phỏng 3D tương tác (Digital Twin) cho **Hệ thống giám sát nhiệt
    - **1 Màn hình Dashboard 3D (`pi-gateway.local`):** Hiển thị thông số trực tiếp và mở Dashboard quản trị toàn màn hình.
 
 2. **Cơ chế truyền tin & Dự phòng khi mất mạng / mất điện:**
-   - **Đo 10s – Ghi Flash 60s (Avg / Min / Max) – Gửi & ACK:** Chỉ xóa dữ liệu khỏi bộ nhớ Flash của ESP32 sau khi nhận được gói **ACK** từ Raspberry Pi.
+   - **Cấu hình Flash LittleFS thực tế (ESP32 4MB):** Phân vùng `spiffs/LittleFS` **1,408 KB** (trống **1,400 KB**). Lưu bằng **struct nhị phân 12 byte** chứa được **119,466 bản ghi**:
+     - Ghi **10 giây/lần:** Lưu liên tục **13.8 ngày** khi mất kết nối trung tâm dữ liệu.
+     - Ghi **1 phút/lần:** Lưu liên tục **83.0 ngày**.
+   - **Gửi & ACK:** Chỉ xóa dữ liệu khỏi bộ nhớ Flash của ESP32 sau khi nhận được gói **ACK** từ Raspberry Pi.
    - **Tự động định tuyến Mesh (ESP-NOW):** Khi một Node mất kết nối Wi-Fi/LAN trực tiếp tới Pi, Node tự phát tiếp sức sang Node lân cận gần nhất còn sóng để chuyển tiếp dữ liệu về Pi.
    - **Store-and-Forward (Sập mạng toàn hệ thống):** Toàn bộ Node lưu đệm vào bộ nhớ Flash không bay hơi, phát sóng dò tìm cục bộ và tự động gửi bù (**Backfill**) khi Pi/mạng khôi phục; còi Buzzer vẫn kêu tại chỗ khi vượt ngưỡng GSP.
    - **Chế độ Nguồn:** Hỗ trợ mô phỏng `Điện lưới (AC/PoE)`, `Pin UPS`, và `Sập nguồn` (bảo toàn 100% dữ liệu Flash).
