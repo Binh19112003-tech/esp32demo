@@ -1,0 +1,266 @@
+import React, { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Edges, Html, Line } from '@react-three/drei';
+import * as THREE from 'three';
+import { EspNodeState, PowerMode } from '../../types/simulation';
+
+interface Esp32Node3DProps {
+  node: EspNodeState;
+  powerMode: PowerMode;
+  selected: boolean;
+  onSelect: () => void;
+}
+
+export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
+  node,
+  powerMode,
+  selected,
+  onSelect,
+}) => {
+  const ringRef = useRef<THREE.Mesh>(null);
+  const beaconRef = useRef<THREE.Mesh>(null);
+  const buzzerWaveRef = useRef<THREE.Mesh>(null);
+
+  const isMesh = node.activeRoute.startsWith('mesh:');
+  const isOffline = node.activeRoute === 'offline';
+  const isBlackout = powerMode === 'blackout';
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (ringRef.current && !isBlackout) {
+      const scale = 1 + Math.sin(t * 3) * 0.06;
+      ringRef.current.scale.set(scale, scale, 1);
+    }
+    if (beaconRef.current && isOffline && !isBlackout) {
+      const s = 1 + ((t * 0.9) % 1) * 1.3;
+      beaconRef.current.scale.set(s, s, 1);
+      const mat = beaconRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = (1 - ((t * 0.9) % 1)) * 0.65;
+    }
+    if (buzzerWaveRef.current && node.buzzerActive && !isBlackout) {
+      const s = 1 + ((t * 2.5) % 1) * 1.4;
+      buzzerWaveRef.current.scale.set(s, s, 1);
+      const mat = buzzerWaveRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = 1 - ((t * 2.5) % 1);
+    }
+  });
+
+  const ringColor = isBlackout
+    ? '#64748B'
+    : isOffline
+      ? '#EF4444'
+      : isMesh
+        ? '#EA580C'
+        : '#0EA5E9';
+
+  const statusDotColor = isBlackout
+    ? 'bg-slate-400'
+    : isOffline
+      ? 'bg-red-500'
+      : isMesh
+        ? 'bg-orange-500'
+        : 'bg-emerald-500';
+
+  return (
+    <group position={node.position} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
+      {/* Concentric signal ring on floor */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]}>
+        <ringGeometry args={[1.08, 1.15, 48]} />
+        <meshBasicMaterial color={ringColor} transparent opacity={isBlackout ? 0.25 : 0.75} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+        <ringGeometry args={[0.88, 0.92, 48]} />
+        <meshBasicMaterial color={ringColor} transparent opacity={isBlackout ? 0.15 : 0.35} />
+      </mesh>
+      {/* Expanding radar/beacon wave when network is down (searching for nearest node / Pi) */}
+      {isOffline && !isBlackout && (
+        <mesh ref={beaconRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]}>
+          <ringGeometry args={[1.15, 1.24, 48]} />
+          <meshBasicMaterial color="#F59E0B" transparent opacity={0.6} />
+        </mesh>
+      )}
+
+      {/* Selection highlight */}
+      {selected && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
+          <circleGeometry args={[1.25, 48]} />
+          <meshBasicMaterial color="#EA580C" transparent opacity={0.12} />
+        </mesh>
+      )}
+
+      {/* White mini-workbench base / enclosure */}
+      <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.65, 0.14, 1.35]} />
+        <meshStandardMaterial color="#F8FAFC" roughness={0.6} />
+        <Edges color="#1E293B" threshold={15} />
+      </mesh>
+
+      {/* ESP32 DevKit V1 PCB */}
+      <group position={[-0.3, 0.21, -0.08]}>
+        <mesh castShadow receiveShadow>
+          <boxGeometry args={[0.72, 0.06, 1.08]} />
+          <meshStandardMaterial color="#1E293B" roughness={0.45} />
+          <Edges color="#0F172A" threshold={15} />
+        </mesh>
+
+        {/* Gold Pin Headers (left & right) */}
+        <mesh position={[-0.31, 0.04, 0]} castShadow>
+          <boxGeometry args={[0.06, 0.05, 0.96]} />
+          <meshStandardMaterial color="#EAB308" metalness={0.5} roughness={0.3} />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+        <mesh position={[0.31, 0.04, 0]} castShadow>
+          <boxGeometry args={[0.06, 0.05, 0.96]} />
+          <meshStandardMaterial color="#EAB308" metalness={0.5} roughness={0.3} />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+
+        {/* ESP-WROOM-32 Metal RF Shield */}
+        <mesh position={[0, 0.07, -0.22]} castShadow>
+          <boxGeometry args={[0.42, 0.08, 0.44]} />
+          <meshStandardMaterial color="#CBD5E1" metalness={0.65} roughness={0.25} />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+
+        {/* USB-C / Micro-USB Port */}
+        <mesh position={[0, 0.05, 0.48]} castShadow>
+          <boxGeometry args={[0.18, 0.06, 0.14]} />
+          <meshStandardMaterial color="#94A3B8" metalness={0.7} roughness={0.2} />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+
+        {/* Status LED on ESP32 */}
+        <mesh position={[0.16, 0.05, 0.25]}>
+          <boxGeometry args={[0.06, 0.03, 0.06]} />
+          <meshBasicMaterial
+            color={isBlackout ? '#334155' : isOffline ? '#EF4444' : isMesh ? '#F97316' : '#10B981'}
+          />
+        </mesh>
+      </group>
+
+      {/* SHT31-D / SHT4x Sensor Module */}
+      <group position={[0.44, 0.22, -0.25]}>
+        {/* Sensor Breakout PCB */}
+        <mesh castShadow>
+          <boxGeometry args={[0.34, 0.05, 0.42]} />
+          <meshStandardMaterial color="#0284C7" roughness={0.4} />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+        {/* PTFE Protective Cap / Sensor Element */}
+        <mesh position={[0, 0.07, -0.04]} castShadow>
+          <cylinderGeometry args={[0.1, 0.1, 0.12, 16]} />
+          <meshStandardMaterial
+            color={node.heaterTesting ? '#FB923C' : '#F1F5F9'}
+            emissive={node.heaterTesting ? '#EA580C' : '#000000'}
+            emissiveIntensity={node.heaterTesting ? 0.8 : 0}
+            roughness={0.4}
+          />
+          <Edges color="#1E293B" threshold={15} />
+        </mesh>
+      </group>
+
+      {/* Piezo Buzzer */}
+      <group position={[0.44, 0.24, 0.34]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.15, 0.15, 0.14, 24]} />
+          <meshStandardMaterial
+            color={node.buzzerActive ? '#DC2626' : '#334155'}
+            emissive={node.buzzerActive ? '#EF4444' : '#000000'}
+            emissiveIntensity={node.buzzerActive ? 0.6 : 0}
+            roughness={0.4}
+          />
+          <Edges color="#0F172A" threshold={15} />
+        </mesh>
+        {/* Buzzer sound hole */}
+        <mesh position={[0, 0.072, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.04, 16]} />
+          <meshBasicMaterial color="#0F172A" />
+        </mesh>
+        {/* Buzzer alarm wave */}
+        {node.buzzerActive && (
+          <mesh ref={buzzerWaveRef} position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.18, 0.22, 32]} />
+            <meshBasicMaterial color="#EF4444" transparent opacity={0.9} />
+          </mesh>
+        )}
+      </group>
+
+      {/* Colored I2C / Power Jumper Wires */}
+      <Line
+        points={[
+          [0.01, 0.24, -0.15],
+          [0.18, 0.34, -0.22],
+          [0.32, 0.25, -0.25],
+        ]}
+        color="#EF4444"
+        lineWidth={2.2}
+      />
+      <Line
+        points={[
+          [0.01, 0.24, -0.05],
+          [0.18, 0.32, -0.12],
+          [0.32, 0.25, -0.18],
+        ]}
+        color="#F59E0B"
+        lineWidth={2.2}
+      />
+      <Line
+        points={[
+          [0.01, 0.24, 0.25],
+          [0.2, 0.32, 0.3],
+          [0.32, 0.25, 0.34],
+        ]}
+        color="#3B82F6"
+        lineWidth={2.2}
+      />
+
+      {/* Floating Pill Label + Mini Live Telemetry */}
+      <Html position={[0, 0.85, 0]} center distanceFactor={9.5} zIndexRange={[10, 0]}>
+        <div
+          onClick={onSelect}
+          className={`cursor-pointer select-none whitespace-nowrap rounded-xl border px-2.5 py-1.5 shadow-md transition-all ${
+            selected
+              ? 'border-orange-500 bg-white ring-2 ring-orange-400/50'
+              : 'border-slate-300 bg-white/95 hover:border-slate-400'
+          }`}
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight text-slate-800">
+            <span className={`inline-block h-2 w-2 rounded-full ${statusDotColor}`} />
+            <span>{node.name}</span>
+            <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600">
+              {node.sensorModel}
+            </span>
+          </div>
+          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-700">
+            <span className={node.buzzerActive ? 'font-bold text-red-600' : 'font-semibold text-sky-700'}>
+              {node.currentTemp.toFixed(1)}°C
+            </span>
+            <span className="text-slate-300">|</span>
+            <span className="font-semibold text-teal-700">{node.currentRh.toFixed(1)}%</span>
+            {node.flashQueue.length > 0 && (
+              <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800">
+                Flash: {node.flashQueue.length}
+              </span>
+            )}
+          </div>
+          {isBlackout ? (
+            <div className="mt-0.5 text-[9px] font-bold text-slate-500">
+              ⚡ Sập nguồn (Flash giữ {node.flashQueue.length} bản ghi)
+            </div>
+          ) : isMesh ? (
+            <div className="mt-0.5 text-[9px] font-semibold text-orange-600">
+              ↪ Mesh qua {node.activeRoute.replace('mesh:', '').toUpperCase()}
+            </div>
+          ) : isOffline ? (
+            <div className="mt-0.5 text-[9px] font-semibold text-red-600">
+              📡 Dò tìm mạng & Lưu Flash
+            </div>
+          ) : null}
+          {powerMode === 'ups' && (
+            <div className="mt-0.5 text-[9px] font-bold text-amber-600">🔋 Đang chạy Pin UPS</div>
+          )}
+        </div>
+      </Html>
+    </group>
+  );
+};

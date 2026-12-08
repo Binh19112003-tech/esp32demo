@@ -1,0 +1,98 @@
+export type EspNodeId = 'esp-1' | 'esp-2' | 'esp-3';
+
+export type FaultMode = 'none' | 'physics_error' | 'heater_stuck' | 'cross_check_drift';
+
+export type PowerMode = 'ac' | 'ups' | 'blackout';
+
+export type RouteStatus =
+  | 'direct'
+  | 'mesh:esp-1'
+  | 'mesh:esp-2'
+  | 'mesh:esp-3'
+  | 'offline';
+
+export interface SensorSample {
+  temp: number;
+  rh: number;
+  ts: number;
+}
+
+export interface FlashRecord {
+  id: string;
+  nodeId: EspNodeId;
+  zone: string;
+  avgTemp: number;
+  minTemp: number;
+  maxTemp: number;
+  avgRh: number;
+  minRh: number;
+  maxRh: number;
+  ts: number;
+  samplesCount: number;
+  heartbeat: number;
+}
+
+export interface EspNodeState {
+  id: EspNodeId;
+  name: string;
+  zone: string;
+  sensorModel: 'SHT31-D' | 'SHT4x';
+  position: [number, number, number];
+  baseTemp: number;
+  baseRh: number;
+  tempRange: [number, number];
+  rhRange: [number, number];
+  currentTemp: number;
+  currentRh: number;
+  dewPoint: number;
+  samples: SensorSample[];
+  flashQueue: FlashRecord[];
+  directOnline: boolean;
+  activeRoute: RouteStatus;
+  buzzerActive: boolean;
+  faultMode: FaultMode;
+  physicsAlert: boolean;
+  heaterTesting: boolean;
+  heaterTestResult: 'idle' | 'running' | 'pass' | 'fail';
+  heaterDelta: number;
+  heartbeatCount: number;
+  lastAckTime: number | null;
+}
+
+export interface PiDatabaseRecord {
+  id: string;
+  nodeId: EspNodeId;
+  zone: string;
+  avgTemp: number;
+  minTemp: number;
+  maxTemp: number;
+  avgRh: number;
+  receivedAt: string;
+  routeLabel: string;
+  ackSent: boolean;
+}
+
+export interface PacketVisual {
+  id: string;
+  points: [number, number, number][];
+  kind: 'data' | 'ack' | 'mesh';
+  createdAt: number;
+  durationMs: number;
+}
+
+export interface SystemLog {
+  id: string;
+  time: string;
+  source: string;
+  level: 'info' | 'warn' | 'error' | 'ack';
+  message: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  time: string;
+  user: string;
+  action: string;
+  target: string;
+  detail: string;
+}
