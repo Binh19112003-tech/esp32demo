@@ -178,7 +178,7 @@ export function exportGspPdfPrint(
   <div class="header">
     <div>
       <h1>BÁO CÁO THANH TRA GSP / WHO TRS 961 ANNEX 9</h1>
-      <div>Hệ thống Giám sát Nhiệt Ẩm Kế Y Tế (3x ESP32 Mesh + Raspberry Pi Gateway)</div>
+      <div>Hệ thống Giám sát Nhiệt Ẩm Kế Y Tế (3x ESP32 Mesh + Server Doanh Nghiệp VM)</div>
     </div>
     <div class="meta">
       <div><strong>Mã hồ sơ:</strong> ${reportId}</div>
@@ -202,7 +202,7 @@ export function exportGspPdfPrint(
     <tbody>${summaryRows}</tbody>
   </table>
 
-  <h2>2. Dữ liệu Lưu trữ Raspberry Pi SQLite (Gần nhất)</h2>
+  <h2>2. Dữ liệu Lưu trữ Server Doanh Nghiệp (Gần nhất)</h2>
   <table>
     <thead>
       <tr>
@@ -232,7 +232,7 @@ export function exportGspPdfPrint(
   </table>
 
   <div class="seal">
-    <strong>Xác thực toàn vẹn dữ liệu:</strong> Báo cáo được xuất trực tiếp từ Raspberry Pi Gateway (<code>pi-gateway.local</code>), tính toán MKT theo chuẩn WHO TRS 961 (ΔH/R = 10,000 K). Chuỗi dữ liệu đảm bảo liên tục nhờ cơ chế Store-and-Forward & ACK trên Flash.
+    <strong>Xác thực toàn vẹn dữ liệu:</strong> Báo cáo được xuất trực tiếp từ Container/VM IoT-GSP trên Server Doanh Nghiệp (<code>iot-server.local</code>), tính toán MKT theo chuẩn WHO TRS 961 (ΔH/R = 10,000 K). Chuỗi dữ liệu đảm bảo liên tục nhờ cơ chế Store-and-Forward & ACK trên Flash.
   </div>
   <script>window.onload = () => { setTimeout(() => window.print(), 250); };</script>
 </body>

@@ -96,7 +96,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               GSP Medical IoT Twin
             </h1>
             <p className="text-[11px] text-slate-500">
-              WHO TRS 961 • 3x ESP32 Mesh + Raspberry Pi
+              WHO TRS 961 • 3x ESP32 Mesh + Server DN (VM)
             </p>
           </div>
           <button
@@ -226,7 +226,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
         </div>
 
-        {/* Global Raspberry Pi Gateway Switch */}
+        {/* Global Enterprise Server VM Switch */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -234,7 +234,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                 className={`h-4 w-4 ${piOnline ? 'text-emerald-600' : 'text-red-500'}`}
               />
               <div>
-                <div className="text-xs font-bold text-slate-800">Raspberry Pi Gateway</div>
+                <div className="text-xs font-bold text-slate-800">Server Doanh Nghiệp (VM)</div>
                 <div className="text-[10px] text-slate-500">
                   {piOnline ? 'LAN Online • Nhận DB & trả ACK' : 'Mất mạng toàn cục • Lưu Flash'}
                 </div>

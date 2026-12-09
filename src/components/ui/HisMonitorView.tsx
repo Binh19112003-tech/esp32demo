@@ -260,7 +260,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
               <div className="mb-1 font-semibold text-slate-700">Chú thích trạng thái ESP32:</div>
               <ul className="space-y-0.5">
                 <li>
-                  <span className="font-semibold text-emerald-700">Online (LAN):</span> Gửi dữ liệu trực tiếp về Pi Gateway.
+                  <span className="font-semibold text-emerald-700">Online (LAN):</span> Gửi dữ liệu trực tiếp về Server Doanh Nghiệp (VM).
                 </li>
                 <li>
                   <span className="font-semibold text-amber-700">Mesh → ESP0x:</span> Mất Wi-Fi/LAN, chuyển tiếp qua node lân cận.

@@ -41,7 +41,7 @@ export const Monitor3D: React.FC<Monitor3DProps> = ({
         <Edges color="#0F172A" threshold={15} />
       </mesh>
 
-      {/* Live Embedded Screen (pi-gateway.local) */}
+      {/* Live Embedded Screen (iot-server.local) */}
       <Html
         transform
         position={[0, 0.82, 0.056]}
@@ -55,7 +55,7 @@ export const Monitor3D: React.FC<Monitor3DProps> = ({
         >
           {/* Browser bar */}
           <div className="mx-auto mb-2 w-fit rounded-full bg-[#EAE3D5] px-3 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-            pi-gateway.local
+            iot-server.local
           </div>
           <div className="text-center text-xs font-extrabold tracking-wide text-slate-800">
             GSP MONITOR
@@ -63,7 +63,7 @@ export const Monitor3D: React.FC<Monitor3DProps> = ({
 
           {!piOnline ? (
             <div className="mt-14 text-center text-xs font-medium text-red-600">
-              Mất kết nối máy chủ Pi.
+              Mất kết nối Server DN.
               <div className="mt-1 text-[10px] text-slate-500">
                 Các ESP32 đang lưu đệm Flash...
               </div>

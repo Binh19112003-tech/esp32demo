@@ -36,7 +36,7 @@ export function App() {
             className="pointer-events-auto flex items-center gap-2 rounded-xl border border-slate-300 bg-white/95 px-3.5 py-2 text-xs font-bold text-slate-900 shadow-md transition hover:border-orange-500 hover:bg-white"
           >
             <LayoutDashboard className="h-4 w-4 text-orange-600" />
-            Mở Dashboard (pi-gateway.local)
+            Mở Dashboard (iot-server.local)
           </button>
 
           <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur">

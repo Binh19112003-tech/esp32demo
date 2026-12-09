@@ -165,9 +165,9 @@ export function useSimulationEngine() {
     {
       id: 'init-1',
       time: nowTimeStr(),
-      source: 'PI-GATEWAY',
+      source: 'ENTERPRISE-VM',
       level: 'info',
-      message: 'Khởi động Raspberry Pi Gateway (SQLite + LAN Server). Đang lắng nghe 3 node ESP32...',
+      message: 'Khởi động Container IoT-GSP trên Server Doanh Nghiệp (DB + LAN API). Đang lắng nghe 3 node ESP32...',
     },
   ]);
   const [calibrationDaysLeft, setCalibrationDaysLeft] = useState(24);
@@ -178,7 +178,7 @@ export function useSimulationEngine() {
       time: nowTimeStr(),
       user: 'admin@hospital.local',
       action: 'LOGIN',
-      target: 'pi-gateway.local',
+      target: 'iot-server.local',
       detail: 'Đăng nhập phiên giám sát GSP & kiểm tra 3 Node ESP32.',
     },
   ]);
@@ -504,8 +504,8 @@ export function useSimulationEngine() {
           );
           pushAudit('NETWORK_CHANGE', target.name, 'Ngắt Wi-Fi trực tiếp → Chuyển sang Mesh Relay.');
         } else if (target.directOnline) {
-          pushLog(target.name, 'info', 'Đã khôi phục kết nối trực tiếp tới Raspberry Pi.');
-          pushAudit('NETWORK_CHANGE', target.name, 'Khôi phục Wi-Fi trực tiếp tới Pi.');
+          pushLog(target.name, 'info', 'Đã khôi phục kết nối trực tiếp tới Server Doanh Nghiệp.');
+          pushAudit('NETWORK_CHANGE', target.name, 'Khôi phục Wi-Fi trực tiếp tới Server VM.');
         }
         return next.map((n) => ({
           ...n,
@@ -520,13 +520,13 @@ export function useSimulationEngine() {
     setPiOnline((prev) => {
       const next = !prev;
       pushLog(
-        'PI-GATEWAY',
+        'ENTERPRISE-VM',
         next ? 'ack' : 'error',
         next
-          ? 'Raspberry Pi Gateway ONLINE! Bắt đầu nhận dữ liệu gửi bù (Backfill) từ Flash các ESP32.'
-          : 'Raspberry Pi Gateway OFFLINE! Toàn bộ ESP32 chuyển sang chế độ Store-and-Forward (lưu Flash + còi tại chỗ).'
+          ? 'Server Doanh Nghiệp (VM) ONLINE! Bắt đầu nhận dữ liệu gửi bù (Backfill) từ Flash các ESP32.'
+          : 'Server Doanh Nghiệp (VM) OFFLINE! Toàn bộ ESP32 chuyển sang chế độ Store-and-Forward (lưu Flash + còi tại chỗ).'
       );
-      pushAudit('GATEWAY_STATE', 'PI-GATEWAY', next ? 'Bật Raspberry Pi Online' : 'Ngắt kết nối Raspberry Pi');
+      pushAudit('GATEWAY_STATE', 'ENTERPRISE-VM', next ? 'Bật Server VM Online' : 'Ngắt kết nối Server VM');
       return next;
     });
   }, [pushLog]);
@@ -657,7 +657,7 @@ export function useSimulationEngine() {
     pushLog(
       'SCENARIO',
       'ack',
-      'Khôi phục toàn bộ mạng & nguồn điện! Các ESP32 đang gửi bù dữ liệu từ Flash về Raspberry Pi.'
+      'Khôi phục toàn bộ mạng & nguồn điện! Các ESP32 đang gửi bù dữ liệu từ Flash về Server Doanh Nghiệp.'
     );
   }, [pushLog]);
 
