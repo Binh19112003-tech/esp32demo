@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ApiExchangeLog,
   AuditEntry,
   EspNodeId,
   EspNodeState,
@@ -32,10 +33,16 @@ function nowTimeStr(): string {
   return new Date().toLocaleTimeString('vi-VN', { hour12: false });
 }
 
+function formatApiTimestamp(d = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 const INITIAL_NODES: EspNodeState[] = [
   {
     id: 'esp-1',
-    name: 'ESP32-Node 1',
+    maNode: 'ESP01',
+    name: 'ESP01 (Node 1)',
     zone: 'Kho Thuốc Lạnh (A)',
     sensorModel: 'SHT4x',
     position: [-3.2, 0, -1.9],
@@ -61,7 +68,8 @@ const INITIAL_NODES: EspNodeState[] = [
   },
   {
     id: 'esp-2',
-    name: 'ESP32-Node 2',
+    maNode: 'ESP02',
+    name: 'ESP02 (Node 2)',
     zone: 'Kho Thuốc Lạnh (B - Chéo)',
     sensorModel: 'SHT31-D',
     position: [-1.1, 0, 1.4],
@@ -87,7 +95,8 @@ const INITIAL_NODES: EspNodeState[] = [
   },
   {
     id: 'esp-3',
-    name: 'ESP32-Node 3',
+    maNode: 'ESP03',
+    name: 'ESP03 (Node 3)',
     zone: 'Phòng CT & Hóa Chất',
     sensorModel: 'SHT4x',
     position: [-3.3, 0, 2.1],
@@ -149,7 +158,9 @@ export function useSimulationEngine() {
   const [speed, setSpeed] = useState<1 | 5 | 20>(5);
   const [simSeconds, setSimSeconds] = useState(0);
   const [dbRecords, setDbRecords] = useState<PiDatabaseRecord[]>([]);
+  const [apiLogs, setApiLogs] = useState<ApiExchangeLog[]>([]);
   const [packets, setPackets] = useState<PacketVisual[]>([]);
+  const apiSeqRef = useRef(1);
   const [logs, setLogs] = useState<SystemLog[]>([
     {
       id: 'init-1',
@@ -377,26 +388,59 @@ export function useSimulationEngine() {
             spawnPacket([...routePoints].reverse(), 'ack', 650);
           }, 350);
 
-          setDbRecords((prevDb) => [
-            {
-              id: recordToSend.id,
-              nodeId: recordToSend.nodeId,
-              zone: recordToSend.zone,
-              avgTemp: recordToSend.avgTemp,
-              minTemp: recordToSend.minTemp,
-              maxTemp: recordToSend.maxTemp,
-              avgRh: recordToSend.avgRh,
-              receivedAt: nowTimeStr(),
-              routeLabel,
-              ackSent: true,
-            },
-            ...prevDb.slice(0, 39),
-          ]);
+          setDbRecords((prevDb) => {
+            const nextApiId = apiSeqRef.current++;
+            const apiTs = formatApiTimestamp(new Date(recordToSend.ts));
+            const reqPayload = {
+              maNode: node.maNode,
+              nhietDo: recordToSend.avgTemp,
+              doAm: recordToSend.avgRh,
+              thoiGian: apiTs,
+            };
+            const resPayload = {
+              success: true,
+              statusCode: 201,
+              message: 'Đã nhận dữ liệu',
+              data: { id: nextApiId, thoiGian: apiTs },
+            };
+
+            setApiLogs((prevApi) => [
+              {
+                id: `api-${nextApiId}-${Date.now()}`,
+                time: nowTimeStr(),
+                maNode: node.maNode,
+                statusCode: 201,
+                request: reqPayload,
+                response: resPayload,
+                fromQueue: remainingQueue.length > 0,
+              },
+              ...prevApi.slice(0, 29),
+            ]);
+
+            return [
+              {
+                id: recordToSend.id,
+                apiId: nextApiId,
+                nodeId: recordToSend.nodeId,
+                maNode: node.maNode,
+                zone: recordToSend.zone,
+                avgTemp: recordToSend.avgTemp,
+                minTemp: recordToSend.minTemp,
+                maxTemp: recordToSend.maxTemp,
+                avgRh: recordToSend.avgRh,
+                receivedAt: nowTimeStr(),
+                thoiGianApi: apiTs,
+                routeLabel,
+                ackSent: true,
+              },
+              ...prevDb.slice(0, 39),
+            ];
+          });
 
           pushLog(
-            node.name,
+            node.maNode,
             packetKind === 'mesh' ? 'warn' : 'ack',
-            `[${routeLabel}] Đã gửi bản ghi (${recordToSend.avgTemp}°C / ${recordToSend.avgRh}%) → Pi ghi DB & trả ACK (Còn ${remainingQueue.length} trong Flash).`
+            `[${routeLabel}] POST API → 201 "Đã nhận dữ liệu" (${recordToSend.avgTemp}°C / ${recordToSend.avgRh}%) • Flash còn: ${remainingQueue.length}.`
           );
 
           return {
@@ -412,10 +456,32 @@ export function useSimulationEngine() {
           flashIntervalRef.current === '10s'
             ? '10s/lần (12B struct • tối đa 13.8 ngày)'
             : '1 phút/lần (12B struct • tối đa 83.0 ngày)';
+        const apiTs = formatApiTimestamp();
+        setApiLogs((prevApi) => [
+          {
+            id: `api-err-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            time: nowTimeStr(),
+            maNode: 'ALL',
+            statusCode: 503,
+            request: {
+              maNode: 'ESP01',
+              nhietDo: updated[0].currentTemp,
+              doAm: updated[0].currentRh,
+              thoiGian: apiTs,
+            },
+            response: {
+              success: false,
+              statusCode: 503,
+              message: 'API thất bại (Mất kết nối) → Đã lưu vào LittleFS Flash Queue',
+            },
+            fromQueue: false,
+          },
+          ...prevApi.slice(0, 29),
+        ]);
         pushLog(
           'LITTLEFS-FLASH',
           'error',
-          `Mất kết nối trung tâm dữ liệu! Đang ghi bản ghi nhị phân vào LittleFS [${modeLabel}].`
+          `Gọi API doanh nghiệp thất bại! Đã lưu vào LittleFS [${modeLabel}].`
         );
       }
 
@@ -624,6 +690,7 @@ export function useSimulationEngine() {
     setSpeed,
     simSeconds,
     dbRecords,
+    apiLogs,
     packets,
     logs,
     calibrationDaysLeft,

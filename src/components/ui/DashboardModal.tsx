@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ApiExchangeLog,
   AuditEntry,
   EspNodeState,
   FLASH_CONFIG,
@@ -28,6 +29,7 @@ interface DashboardModalProps {
   piOnline: boolean;
   flashInterval: FlashInterval;
   dbRecords: PiDatabaseRecord[];
+  apiLogs: ApiExchangeLog[];
   logs: SystemLog[];
   auditTrail: AuditEntry[];
   onRecordAudit: (action: string, target: string, detail: string) => void;
@@ -41,12 +43,13 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   piOnline,
   flashInterval,
   dbRecords,
+  apiLogs,
   logs,
   auditTrail,
   onRecordAudit,
   crossCheckAlert,
 }) => {
-  const [rightTab, setRightTab] = useState<'serial' | 'audit'>('serial');
+  const [rightTab, setRightTab] = useState<'api' | 'serial' | 'audit'>('api');
   if (!open) return null;
 
   const handleExportPdf = () => {
@@ -272,13 +275,23 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
               </div>
             </div>
 
-            {/* System & Mesh Serial Logs / Audit Trail */}
+            {/* System & Mesh Serial Logs / API Payload / Audit Trail */}
             <div className="flex h-80 flex-col rounded-xl border border-slate-200 bg-slate-900 text-slate-100 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2 text-xs font-bold">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setRightTab('api')}
+                    className={`flex items-center gap-1 rounded-md px-2 py-1 ${
+                      rightTab === 'api'
+                        ? 'bg-slate-800 text-sky-400'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    HIS API (201)
+                  </button>
                   <button
                     onClick={() => setRightTab('serial')}
-                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 ${
+                    className={`flex items-center gap-1 rounded-md px-2 py-1 ${
                       rightTab === 'serial'
                         ? 'bg-slate-800 text-orange-400'
                         : 'text-slate-400 hover:text-slate-200'
@@ -289,20 +302,51 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                   </button>
                   <button
                     onClick={() => setRightTab('audit')}
-                    className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 ${
+                    className={`flex items-center gap-1 rounded-md px-2 py-1 ${
                       rightTab === 'audit'
                         ? 'bg-slate-800 text-emerald-400'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <ClipboardList className="h-3.5 w-3.5" />
-                    Audit Trail ({auditTrail.length})
+                    Audit ({auditTrail.length})
                   </button>
                 </div>
-                <span className="font-mono text-[10px] text-slate-400">WHO TRS 961</span>
+                <span className="font-mono text-[10px] text-slate-400">/his/aiot/nhiet-do-do-am</span>
               </div>
 
-              {rightTab === 'serial' ? (
+              {rightTab === 'api' ? (
+                <div className="flex-1 space-y-2 overflow-y-auto p-3 font-mono text-[10px]">
+                  {apiLogs.length === 0 ? (
+                    <div className="py-10 text-center font-sans text-xs text-slate-400">
+                      Đang chờ chu kỳ gọi API 10s...
+                    </div>
+                  ) : (
+                    apiLogs.map((item, idx) => (
+                      <div
+                        key={`${item.id}-${idx}`}
+                        className="rounded border border-slate-800 bg-slate-950/70 p-2"
+                      >
+                        <div className="mb-1 flex items-center justify-between">
+                          <span
+                            className={`font-bold ${
+                              item.statusCode === 201 ? 'text-emerald-400' : 'text-red-400'
+                            }`}
+                          >
+                            POST /his/aiot/nhiet-do-do-am → {item.statusCode}
+                            {item.fromQueue ? ' (BACKFILL)' : ''}
+                          </span>
+                          <span className="text-slate-500">{item.time}</span>
+                        </div>
+                        <div className="text-sky-300">REQ: {JSON.stringify(item.request)}</div>
+                        <div className="mt-0.5 text-emerald-300">
+                          RES: {JSON.stringify(item.response)}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : rightTab === 'serial' ? (
                 <div className="flex-1 space-y-1.5 overflow-y-auto p-3 font-mono text-[11px]">
                   {logs.map((log, idx) => (
                     <div key={`${log.id}-${idx}`} className="leading-relaxed">

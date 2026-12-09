@@ -95,42 +95,44 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
         <Edges color="#1E293B" threshold={15} />
       </mesh>
 
-      {/* ESP32 DevKit V1 PCB */}
-      <group position={[-0.3, 0.21, -0.08]}>
+      {/* ESP32-2432S028R (Yellow Display / CYD) PCB */}
+      <group position={[-0.28, 0.22, -0.06]}>
         <mesh castShadow receiveShadow>
-          <boxGeometry args={[0.72, 0.06, 1.08]} />
-          <meshStandardMaterial color="#1E293B" roughness={0.45} />
-          <Edges color="#0F172A" threshold={15} />
-        </mesh>
-
-        {/* Gold Pin Headers (left & right) */}
-        <mesh position={[-0.31, 0.04, 0]} castShadow>
-          <boxGeometry args={[0.06, 0.05, 0.96]} />
-          <meshStandardMaterial color="#EAB308" metalness={0.5} roughness={0.3} />
-          <Edges color="#1E293B" threshold={15} />
-        </mesh>
-        <mesh position={[0.31, 0.04, 0]} castShadow>
-          <boxGeometry args={[0.06, 0.05, 0.96]} />
-          <meshStandardMaterial color="#EAB308" metalness={0.5} roughness={0.3} />
+          <boxGeometry args={[0.84, 0.06, 1.12]} />
+          <meshStandardMaterial color="#EAB308" roughness={0.4} />
           <Edges color="#1E293B" threshold={15} />
         </mesh>
 
-        {/* ESP-WROOM-32 Metal RF Shield */}
-        <mesh position={[0, 0.07, -0.22]} castShadow>
-          <boxGeometry args={[0.42, 0.08, 0.44]} />
-          <meshStandardMaterial color="#CBD5E1" metalness={0.65} roughness={0.25} />
+        {/* TFT 2.8" Display Bezel */}
+        <mesh position={[0, 0.05, 0]} castShadow>
+          <boxGeometry args={[0.72, 0.04, 0.96]} />
+          <meshStandardMaterial color="#0F172A" roughness={0.3} />
           <Edges color="#1E293B" threshold={15} />
         </mesh>
 
-        {/* USB-C / Micro-USB Port */}
-        <mesh position={[0, 0.05, 0.48]} castShadow>
+        {/* TFT Screen Glowing Face (Matches real ESP01 screen) */}
+        <mesh position={[0, 0.072, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[0.64, 0.86]} />
+          <meshBasicMaterial color={isBlackout ? '#090D16' : '#111827'} />
+        </mesh>
+
+        {/* Blue Header Bar on TFT */}
+        {!isBlackout && (
+          <mesh position={[0, 0.074, -0.36]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[0.64, 0.12]} />
+            <meshBasicMaterial color="#1D4ED8" />
+          </mesh>
+        )}
+
+        {/* USB Port */}
+        <mesh position={[0, 0.04, 0.54]} castShadow>
           <boxGeometry args={[0.18, 0.06, 0.14]} />
           <meshStandardMaterial color="#94A3B8" metalness={0.7} roughness={0.2} />
           <Edges color="#1E293B" threshold={15} />
         </mesh>
 
         {/* Status LED on ESP32 */}
-        <mesh position={[0.16, 0.05, 0.25]}>
+        <mesh position={[0.32, 0.05, 0.46]}>
           <boxGeometry args={[0.06, 0.03, 0.06]} />
           <meshBasicMaterial
             color={isBlackout ? '#334155' : isOffline ? '#EF4444' : isMesh ? '#F97316' : '#10B981'}
@@ -226,7 +228,7 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
         >
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight text-slate-800">
             <span className={`inline-block h-2 w-2 rounded-full ${statusDotColor}`} />
-            <span>{node.name}</span>
+            <span>{node.maNode}</span>
             <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600">
               {node.sensorModel}
             </span>

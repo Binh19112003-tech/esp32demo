@@ -47,6 +47,7 @@ export interface FlashRecord {
 
 export interface EspNodeState {
   id: EspNodeId;
+  maNode: 'ESP01' | 'ESP02' | 'ESP03';
   name: string;
   zone: string;
   sensorModel: 'SHT31-D' | 'SHT4x';
@@ -74,15 +75,38 @@ export interface EspNodeState {
 
 export interface PiDatabaseRecord {
   id: string;
+  apiId: number;
   nodeId: EspNodeId;
+  maNode: string;
   zone: string;
   avgTemp: number;
   minTemp: number;
   maxTemp: number;
   avgRh: number;
   receivedAt: string;
+  thoiGianApi: string;
   routeLabel: string;
   ackSent: boolean;
+}
+
+export interface ApiExchangeLog {
+  id: string;
+  time: string;
+  maNode: string;
+  statusCode: number;
+  request: {
+    maNode: string;
+    nhietDo: number;
+    doAm: number;
+    thoiGian: string;
+  };
+  response: {
+    success: boolean;
+    statusCode: number;
+    message: string;
+    data?: { id: number; thoiGian: string };
+  };
+  fromQueue: boolean;
 }
 
 export interface PacketVisual {

@@ -104,6 +104,7 @@ export function App() {
         piOnline={sim.piOnline}
         flashInterval={sim.flashInterval}
         dbRecords={sim.dbRecords}
+        apiLogs={sim.apiLogs}
         logs={sim.logs}
         auditTrail={sim.auditTrail}
         onRecordAudit={sim.pushAudit}
