@@ -62,7 +62,7 @@ export interface EspNodeState {
   maNode: 'ESP01' | 'ESP02' | 'ESP03';
   name: string;
   zone: string;
-  sensorModel: 'SHT31-D' | 'SHT4x';
+  sensorModel: 'DHT11' | 'SHT45' | 'SHT31-D' | 'SHT4x';
   position: [number, number, number];
   baseTemp: number;
   baseRh: number;

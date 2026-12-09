@@ -36,6 +36,8 @@ interface ControlSidebarProps {
   onSelectNode: (id: EspNodeId) => void;
   piOnline: boolean;
   onTogglePi: () => void;
+  sensorProfile: 'DHT11' | 'SHT45';
+  onChangeSensorProfile: (profile: 'DHT11' | 'SHT45') => void;
   powerMode: PowerMode;
   onChangePowerMode: (mode: PowerMode) => void;
   flashInterval: FlashInterval;
@@ -72,6 +74,8 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
   onSelectNode,
   piOnline,
   onTogglePi,
+  sensorProfile,
+  onChangeSensorProfile,
   powerMode,
   onChangePowerMode,
   flashInterval,
@@ -119,7 +123,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               Theo dõi Nhiệt Ẩm Tập trung
             </h1>
             <p className="text-[11px] text-slate-500">
-              3x ESP32 (DHT11) • Node.js + SQL Server 2019
+              3x ESP32 ({sensorProfile}) • Node.js + SQL Server 2019
             </p>
           </div>
           <button
@@ -129,6 +133,28 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
             {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             {running ? 'Tạm dừng' : 'Chạy'}
           </button>
+        </div>
+
+        {/* Sensor Profile Switcher: DHT11 (Thực tế) vs SHT45 (Nâng cấp) */}
+        <div className="mt-2.5 flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200">
+          <span className="text-[11px] font-semibold text-slate-600">Cảm biến:</span>
+          <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+            {(['DHT11', 'SHT45'] as const).map((model) => (
+              <button
+                key={model}
+                onClick={() => onChangeSensorProfile(model)}
+                className={`rounded px-2 py-0.5 text-[11px] font-bold transition ${
+                  sensorProfile === model
+                    ? model === 'DHT11'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {model === 'DHT11' ? 'DHT11 (Thực tế)' : 'SHT45 (Nâng cấp)'}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Speed & Cycle Bars */}
@@ -1051,7 +1077,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           {/* Tầng 1: Physics & Heater */}
           <div className="space-y-1.5">
             <div className="text-[10px] font-bold uppercase text-slate-500">
-              Tầng 1: Vật lý & SHT4x Heater
+              Tầng 1: Vật lý &amp; {selected.sensorModel === 'DHT11' ? 'SHT45 Heater (Cần nâng cấp)' : 'SHT45 Heater'}
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <button
@@ -1087,13 +1113,15 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
             </div>
             <button
               onClick={() => onRunHeaterTest(selected.id)}
-              disabled={selected.heaterTesting}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              disabled={selected.heaterTesting || selected.sensorModel === 'DHT11'}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Flame className="h-3.5 w-3.5 text-orange-400" />
-              {selected.heaterTesting
-                ? 'Đang bật Heater (3s)...'
-                : 'Chạy Heater Self-Test (SHT4x)'}
+              {selected.sensorModel === 'DHT11'
+                ? 'Heater Self-Test (Chỉ hỗ trợ SHT45)'
+                : selected.heaterTesting
+                  ? 'Đang bật Heater (3s)...'
+                  : 'Chạy Heater Self-Test (SHT45)'}
             </button>
             {selected.heaterTestResult !== 'idle' && (
               <div

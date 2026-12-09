@@ -70,16 +70,16 @@ const INITIAL_NODES: EspNodeState[] = [
     id: 'esp-1',
     maNode: 'ESP01',
     name: 'ESP01 (Node 1)',
-    zone: 'Kho Thuốc Lạnh (A)',
-    sensorModel: 'SHT4x',
+    zone: 'Tủ Kit Xét Nghiệm (A)',
+    sensorModel: 'DHT11',
     position: [-3.2, 0, -1.9],
-    baseTemp: 4.8,
-    baseRh: 52.0,
+    baseTemp: 6.1,
+    baseRh: 32.5,
     tempRange: [2.0, 8.0],
-    rhRange: [35.0, 65.0],
-    currentTemp: 4.8,
-    currentRh: 52.0,
-    dewPoint: calcDewPoint(4.8, 52.0),
+    rhRange: [25.0, 60.0],
+    currentTemp: 6.1,
+    currentRh: 32.5,
+    dewPoint: calcDewPoint(6.1, 32.5),
     samples: [],
     flashQueue: [],
     directOnline: true,
@@ -103,16 +103,16 @@ const INITIAL_NODES: EspNodeState[] = [
     id: 'esp-2',
     maNode: 'ESP02',
     name: 'ESP02 (Node 2)',
-    zone: 'Kho Thuốc Lạnh (B - Chéo)',
-    sensorModel: 'SHT31-D',
+    zone: 'Tủ Bảo Quản (B)',
+    sensorModel: 'DHT11',
     position: [-1.1, 0, 1.4],
-    baseTemp: 4.9,
-    baseRh: 51.5,
+    baseTemp: 6.0,
+    baseRh: 33.0,
     tempRange: [2.0, 8.0],
-    rhRange: [35.0, 65.0],
-    currentTemp: 4.9,
-    currentRh: 51.5,
-    dewPoint: calcDewPoint(4.9, 51.5),
+    rhRange: [25.0, 60.0],
+    currentTemp: 6.0,
+    currentRh: 33.0,
+    dewPoint: calcDewPoint(6.0, 33.0),
     samples: [],
     flashQueue: [],
     directOnline: true,
@@ -136,13 +136,13 @@ const INITIAL_NODES: EspNodeState[] = [
     id: 'esp-3',
     maNode: 'ESP03',
     name: 'ESP03 (Node 3)',
-    zone: 'Phòng CT & Hóa Chất',
-    sensorModel: 'SHT4x',
+    zone: 'Phòng Hóa Chất (C)',
+    sensorModel: 'DHT11',
     position: [-3.3, 0, 2.1],
     baseTemp: 21.4,
     baseRh: 48.0,
     tempRange: [18.0, 24.0],
-    rhRange: [35.0, 60.0],
+    rhRange: [30.0, 60.0],
     currentTemp: 21.4,
     currentRh: 48.0,
     dewPoint: calcDewPoint(21.4, 48.0),
@@ -203,6 +203,7 @@ export function useSimulationEngine() {
     }));
   });
   const [piOnline, setPiOnline] = useState(true);
+  const [sensorProfile, setSensorProfile] = useState<'DHT11' | 'SHT45'>('DHT11');
   const [powerMode, setPowerMode] = useState<PowerMode>('ac');
   const [flashInterval, setFlashInterval] = useState<FlashInterval>('10s');
   const [alertDelayMinutes, setAlertDelayMinutes] = useState<AlertDelayMinutes>(5);
@@ -726,7 +727,7 @@ export function useSimulationEngine() {
             : n
         )
       );
-      pushLog(id.toUpperCase(), 'info', 'Bật SHT4x Internal Heater (3s) để tự kiểm tra sức khỏe cảm biến...');
+      pushLog(id.toUpperCase(), 'info', 'Bật SHT45 Internal Heater (3s) để tự kiểm tra sức khỏe cảm biến...');
 
       setTimeout(() => {
         setNodes((prev) =>
@@ -1043,6 +1044,25 @@ export function useSimulationEngine() {
     pushAudit,
     toggleDirectOnline,
     togglePiOnline,
+    sensorProfile,
+    changeSensorProfile: (profile: 'DHT11' | 'SHT45') => {
+      setSensorProfile(profile);
+      setNodes((prev) =>
+        prev.map((n) => ({
+          ...n,
+          sensorModel: profile,
+          heaterTesting: false,
+          heaterTestResult: 'idle',
+          heaterDelta: 0,
+        }))
+      );
+      const detail =
+        profile === 'DHT11'
+          ? 'Chuyển sang cảm biến DHT11 (±2.0°C, ±5% RH — cấu hình chạy thực tế).'
+          : 'Chuyển sang cảm biến SHT45 (±0.1°C, ±1% RH — hỗ trợ Heater Self-Test).';
+      pushLog('SYSTEM', 'info', detail);
+      pushAudit('SENSOR_PROFILE', 'ALL-NODES', detail);
+    },
     setNodeBaseTemp,
     setNodeFault,
     runHeaterTest,

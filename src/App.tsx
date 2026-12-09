@@ -75,6 +75,8 @@ export function App() {
         onSelectNode={setSelectedNodeId}
         piOnline={sim.piOnline}
         onTogglePi={sim.togglePiOnline}
+        sensorProfile={sim.sensorProfile}
+        onChangeSensorProfile={sim.changeSensorProfile}
         powerMode={sim.powerMode}
         onChangePowerMode={sim.changePowerMode}
         flashInterval={sim.flashInterval}
