@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { RefreshCw, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { EspNodeId, EspNodeState, PiDatabaseRecord } from '../../types/simulation';
 
 interface HisMonitorViewProps {
@@ -133,15 +133,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
         <div className="mb-4 flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-xs font-extrabold text-white">
           BH
         </div>
-        {['Danh mục', 'Tiếp đón', 'Khám bệnh', 'Kế toán'].map((item) => (
-          <div
-            key={item}
-            className="w-full cursor-default py-2.5 text-center text-[10px] text-slate-500 hover:bg-slate-50"
-          >
-            {item}
-          </div>
-        ))}
-        <div className="mt-1 w-full border-r-2 border-sky-600 bg-sky-50 py-2.5 text-center font-bold text-sky-700">
+        <div className="w-full border-r-2 border-sky-600 bg-sky-50 py-2.5 text-center font-bold text-sky-700">
           AIOT
         </div>
       </div>
@@ -160,23 +152,29 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
           </div>
         </div>
 
-        {/* HIS Split Grid: Left NODE table, Right Charts + History */}
+        {/* HIS Split Grid: Left NODE table (3x ESP32), Right Charts + History */}
         <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-12">
           {/* Left: NODE Table */}
-          <div className="flex flex-col rounded-lg border border-slate-200 bg-white p-3 lg:col-span-4">
+          <div className="flex flex-col rounded-lg border border-slate-200 bg-white p-3 lg:col-span-5">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-slate-700">NODE</span>
-              <button className="flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50">
-                <RefreshCw className="h-3 w-3" />
-                Tải lại
-              </button>
+              <div>
+                <span className="text-xs font-bold uppercase text-slate-700">
+                  TRẠNG THÁI 3 NODE ESP32
+                </span>
+                <div className="text-[10px] text-slate-400">
+                  Chọn một node để xem biểu đồ &amp; lịch sử đo
+                </div>
+              </div>
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                {nodes.filter((n) => n.activeRoute !== 'offline').length}/{nodes.length} Online
+              </span>
             </div>
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-600">
                 <tr>
-                  <th className="px-2 py-1.5">Node</th>
-                  <th className="px-2 py-1.5">Nhiệt độ</th>
-                  <th className="px-2 py-1.5">Độ ẩm</th>
+                  <th className="px-2 py-1.5">Node / Khu vực</th>
+                  <th className="px-2 py-1.5">Nhiệt độ / Ẩm</th>
+                  <th className="px-2 py-1.5">Trạng thái</th>
                   <th className="px-2 py-1.5">Lần gửi cuối</th>
                 </tr>
               </thead>
@@ -184,17 +182,70 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                 {nodes.map((n) => {
                   const latest = dbRecords.find((r) => r.nodeId === n.id);
                   const active = n.id === selectedId;
+                  const outOfRange =
+                    n.currentTemp < n.tempRange[0] ||
+                    n.currentTemp > n.tempRange[1] ||
+                    n.currentRh < n.rhRange[0] ||
+                    n.currentRh > n.rhRange[1];
+
+                  const routeBadge =
+                    n.activeRoute === 'direct'
+                      ? { label: 'Online (LAN)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                      : n.activeRoute.startsWith('mesh:')
+                        ? {
+                            label: `Mesh → ${n.activeRoute.replace('mesh:esp-', 'ESP0')}`,
+                            cls: 'bg-amber-50 text-amber-700 border-amber-200',
+                          }
+                        : {
+                            label: `Offline (Flash: ${n.flashQueue.length})`,
+                            cls: 'bg-rose-50 text-rose-700 border-rose-200',
+                          };
+
+                  const healthBadge = n.physicsAlert
+                    ? { label: 'Lỗi vật lý', cls: 'bg-rose-100 text-rose-800' }
+                    : n.faultMode === 'heater_stuck'
+                      ? { label: 'Kẹt Heater', cls: 'bg-rose-100 text-rose-800' }
+                      : n.faultMode === 'cross_check_drift'
+                        ? { label: 'Lệch cảm biến', cls: 'bg-amber-100 text-amber-800' }
+                        : n.heaterTesting
+                          ? { label: 'Test Heater', cls: 'bg-sky-100 text-sky-800' }
+                          : n.buzzerActive || outOfRange
+                            ? { label: 'Vượt ngưỡng', cls: 'bg-orange-100 text-orange-800' }
+                            : { label: 'Bình thường', cls: 'bg-slate-100 text-slate-600' };
+
                   return (
                     <tr
                       key={n.id}
                       onClick={() => setSelectedId(n.id)}
-                      className={`cursor-pointer ${
-                        active ? 'bg-sky-50 font-semibold' : 'hover:bg-slate-50'
+                      className={`cursor-pointer align-top ${
+                        active ? 'bg-sky-50' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className="px-2 py-2 text-sky-700">{n.maNode}</td>
-                      <td className="px-2 py-2 font-mono">{n.currentTemp.toFixed(1)} °C</td>
-                      <td className="px-2 py-2 font-mono">{n.currentRh.toFixed(1)} %</td>
+                      <td className="px-2 py-2">
+                        <div className="font-bold text-sky-700">{n.maNode}</div>
+                        <div className="text-[10px] text-slate-500">{n.zone}</div>
+                        <div className="font-mono text-[9px] text-slate-400">{n.sensorModel}</div>
+                      </td>
+                      <td className="px-2 py-2 font-mono">
+                        <div className={outOfRange ? 'font-bold text-rose-600' : 'text-slate-800'}>
+                          {n.currentTemp.toFixed(1)} °C
+                        </div>
+                        <div className="text-[11px] text-slate-600">{n.currentRh.toFixed(1)} %</div>
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex flex-col gap-1">
+                          <span
+                            className={`inline-block w-fit rounded border px-1.5 py-0.5 text-[10px] font-semibold ${routeBadge.cls}`}
+                          >
+                            {routeBadge.label}
+                          </span>
+                          <span
+                            className={`inline-block w-fit rounded px-1.5 py-0.5 text-[10px] font-medium ${healthBadge.cls}`}
+                          >
+                            {healthBadge.label}
+                          </span>
+                        </div>
+                      </td>
                       <td className="px-2 py-2 font-mono text-[10px] text-slate-500">
                         {latest ? `${todayStr} ${latest.receivedAt}` : 'Đang chờ...'}
                       </td>
@@ -203,11 +254,29 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                 })}
               </tbody>
             </table>
-            <div className="mt-2 text-[11px] text-slate-400">{nodes.length} bản ghi</div>
+
+            {/* Status Legend */}
+            <div className="mt-3 rounded border border-slate-100 bg-slate-50 p-2 text-[10px] text-slate-600">
+              <div className="mb-1 font-semibold text-slate-700">Chú thích trạng thái ESP32:</div>
+              <ul className="space-y-0.5">
+                <li>
+                  <span className="font-semibold text-emerald-700">Online (LAN):</span> Gửi dữ liệu trực tiếp về Pi Gateway.
+                </li>
+                <li>
+                  <span className="font-semibold text-amber-700">Mesh → ESP0x:</span> Mất Wi-Fi/LAN, chuyển tiếp qua node lân cận.
+                </li>
+                <li>
+                  <span className="font-semibold text-rose-700">Offline (Flash: N):</span> Mất kết nối hoàn toàn, đang đệm N bản ghi vào Flash.
+                </li>
+                <li>
+                  <span className="font-semibold text-orange-700">Vượt ngưỡng / Lỗi:</span> Nhiệt độ hoặc độ ẩm ngoài chuẩn GSP hoặc lỗi cảm biến.
+                </li>
+              </ul>
+            </div>
           </div>
 
           {/* Right: BIỂU ĐỒ + LỊCH SỬ ĐO */}
-          <div className="flex flex-col gap-3 lg:col-span-8">
+          <div className="flex flex-col gap-3 lg:col-span-7">
             {/* BIỂU ĐỒ */}
             <div className="rounded-lg border border-slate-200 bg-white p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
