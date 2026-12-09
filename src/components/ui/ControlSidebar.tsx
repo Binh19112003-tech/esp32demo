@@ -3,6 +3,9 @@ import {
   Activity,
   AlertTriangle,
   BatteryCharging,
+  Clock,
+  DoorOpen,
+  FileSpreadsheet,
   Flame,
   HardDrive,
   Pause,
@@ -17,6 +20,8 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  AlertDelayMinutes,
+  BackfillTimerState,
   EspNodeId,
   EspNodeState,
   FaultMode,
@@ -35,9 +40,18 @@ interface ControlSidebarProps {
   onChangePowerMode: (mode: PowerMode) => void;
   flashInterval: FlashInterval;
   onChangeFlashInterval: (interval: FlashInterval) => void;
+  alertDelayMinutes: AlertDelayMinutes;
+  onChangeAlertDelay: (m: AlertDelayMinutes) => void;
+  backfillTimer: BackfillTimerState;
   onSimulateMeshOutage: () => void;
   onSimulateTotalOutage: () => void;
   onRestoreAllNetwork: () => void;
+  onToggleNodeDoor: (id: EspNodeId) => void;
+  onToggleNodePower: (id: EspNodeId) => void;
+  onSimulateDoorPulse: (id: EspNodeId) => void;
+  onSimulateBackfillOutage: (id: EspNodeId, count?: number) => void;
+  onSimulatePowerCut30s: (id: EspNodeId) => void;
+  onGenerate30MinCsv: () => void;
   running: boolean;
   onToggleRunning: () => void;
   speed: 1 | 5 | 20;
@@ -62,9 +76,18 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
   onChangePowerMode,
   flashInterval,
   onChangeFlashInterval,
+  alertDelayMinutes,
+  onChangeAlertDelay,
+  backfillTimer,
   onSimulateMeshOutage,
   onSimulateTotalOutage,
   onRestoreAllNetwork,
+  onToggleNodeDoor,
+  onToggleNodePower,
+  onSimulateDoorPulse,
+  onSimulateBackfillOutage,
+  onSimulatePowerCut30s,
+  onGenerate30MinCsv,
   running,
   onToggleRunning,
   speed,
@@ -93,10 +116,10 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-sm font-extrabold tracking-tight text-slate-900">
-              GSP Medical IoT Twin
+              Theo dõi Nhiệt Ẩm Tập trung
             </h1>
             <p className="text-[11px] text-slate-500">
-              WHO TRS 961 • 3x ESP32 Mesh + Server DN (VM)
+              3x ESP32 (DHT11) • Node.js + SQL Server 2019
             </p>
           </div>
           <button
@@ -128,6 +151,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
         </div>
 
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="mt-2.5 grid grid-cols-2 gap-2 text-[10px]">
           <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200">
             <div className="flex justify-between text-slate-500">
@@ -155,6 +264,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               />
             </div>
           </div>
+        </div>
+
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -226,6 +421,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
         </div>
 
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Global Enterprise Server VM Switch */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex items-center justify-between">
@@ -251,6 +532,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               {piOnline ? 'ONLINE' : 'OFFLINE'}
             </button>
           </div>
+        </div>
+
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Cross-Check Banner */}
@@ -303,6 +670,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
         </div>
 
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Selected Node Details & Mesh Controls */}
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex items-start justify-between">
@@ -325,12 +778,66 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               }`}
             >
               {selected.activeRoute === 'direct'
-                ? 'Direct → Pi'
+                ? 'Direct → Server'
                 : selected.activeRoute.startsWith('mesh:')
                   ? `Mesh → ${selected.activeRoute.replace('mesh:', '').toUpperCase()}`
                   : 'Offline (Flash)'}
             </span>
           </div>
+
+          {/* Door & Power Quick Controls + Alert Delay Progress */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onToggleNodeDoor(selected.id)}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition ${
+                selected.doorOpen
+                  ? 'border-amber-400 bg-amber-100 text-amber-900'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <DoorOpen className="h-3.5 w-3.5" />
+              {selected.doorOpen ? 'Đóng cửa tủ' : 'Mở cửa tủ'}
+            </button>
+            <button
+              onClick={() => onToggleNodePower(selected.id)}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition ${
+                selected.powerOn
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  : 'border-red-400 bg-red-100 text-red-800'
+              }`}
+            >
+              <PowerOff className="h-3.5 w-3.5" />
+              {selected.powerOn ? 'Nguồn: BẬT' : 'Nguồn: TẮT'}
+            </button>
+          </div>
+
+          {selected.excursionSeconds > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px]">
+              <div className="flex justify-between font-bold text-amber-800">
+                <span>
+                  {selected.alarmConfirmed
+                    ? '🚨 Đã vượt quá độ trễ → Báo động thật!'
+                    : '⏳ Đang đếm độ trễ chống báo giả:'}
+                </span>
+                <span className="font-mono">
+                  {selected.excursionSeconds}s / {alertDelayMinutes * 60}s
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-amber-200">
+                <div
+                  className={`h-full transition-all ${
+                    selected.alarmConfirmed ? 'bg-red-600' : 'bg-amber-500'
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((selected.excursionSeconds / (alertDelayMinutes * 60)) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Live Metrics */}
           <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2 text-center font-mono">
@@ -448,6 +955,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
           </div>
         </div>
 
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* 3-Layer Fault Detection Controls */}
         <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
@@ -559,6 +1152,92 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               Hiệu chuẩn
             </button>
           </div>
+        </div>
+
+        {/* Paper & GSP Test Scenarios */}
+        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-slate-900">
+              Kịch bản Test Đề tài (GSP &amp; Flash)
+            </span>
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+              {selected.maNode}
+            </span>
+          </div>
+
+          {/* Alert Delay (Anti False-Alarm) Selector */}
+          <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[11px] border border-slate-200">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              Độ trễ báo động:
+            </span>
+            <div className="flex gap-1">
+              {([1, 5, 10, 15] as AlertDelayMinutes[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => onChangeAlertDelay(m)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    alertDelayMinutes === m
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {m}p
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => onSimulateDoorPulse(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50"
+              title="Mở cửa 1–2 phút làm nhiệt tăng vọt 10-12°C rồi đóng lại, kiểm tra không báo giả"
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              Mở cửa 90s (Chống giả)
+            </button>
+            <button
+              onClick={() => onSimulateBackfillOutage(selected.id, 60)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-red-300 bg-white px-2 py-1.5 text-[10px] font-bold text-red-700 hover:bg-red-50"
+              title="Ngắt mạng nạp Ton = 60 bản ghi vào LittleFS rồi bật Server để bấm giờ Backfill"
+            >
+              <HardDrive className="h-3.5 w-3.5 shrink-0" />
+              Nạp mất mạng (Ton=60)
+            </button>
+            <button
+              onClick={() => onSimulatePowerCut30s(selected.id)}
+              className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-100"
+              title="Rút nguồn Node 30s mô phỏng khi đang có Queue để kiểm tra LittleFS giữ nguyên Ton"
+            >
+              <PowerOff className="h-3.5 w-3.5 shrink-0" />
+              Rút nguồn 30s (LittleFS)
+            </button>
+            <button
+              onClick={onGenerate30MinCsv}
+              className="flex items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+              title="Tạo ngay 30 phút dữ liệu cả 3 Node (ESP01-03) để xuất CSV Paper/Poster"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+              Tạo data 3 Node (30p)
+            </button>
+          </div>
+
+          {/* Backfill Timer Status */}
+          {(backfillTimer.active || backfillTimer.lastDurationSec !== null) && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[10px] text-emerald-900">
+              {backfillTimer.active ? (
+                <span className="font-bold text-amber-700">
+                  ⏱ Đang đẩy bù Backfill... (Queue ban đầu: {backfillTimer.initialCount})
+                </span>
+              ) : (
+                <span className="font-bold text-emerald-800">
+                  ✓ Backfill {backfillTimer.lastRecordsSynced} bản ghi → Ton=0 trong{' '}
+                  {backfillTimer.lastDurationSec}s (0% trùng lặp)
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </aside>

@@ -20,13 +20,22 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
   const ringRef = useRef<THREE.Mesh>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
   const buzzerWaveRef = useRef<THREE.Mesh>(null);
+  const doorPivotRef = useRef<THREE.Group>(null);
 
   const isMesh = node.activeRoute.startsWith('mesh:');
   const isOffline = node.activeRoute === 'offline';
-  const isBlackout = powerMode === 'blackout';
+  const isBlackout = powerMode === 'blackout' || !node.powerOn;
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
+    if (doorPivotRef.current) {
+      const targetAngle = node.doorOpen ? -Math.PI * 0.58 : 0;
+      doorPivotRef.current.rotation.y = THREE.MathUtils.lerp(
+        doorPivotRef.current.rotation.y,
+        targetAngle,
+        0.12
+      );
+    }
     if (ringRef.current && !isBlackout) {
       const scale = 1 + Math.sin(t * 3) * 0.06;
       ringRef.current.scale.set(scale, scale, 1);
@@ -95,6 +104,61 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
         <Edges color="#1E293B" threshold={15} />
       </mesh>
 
+      {/* Transparent Room / Cold Cabinet Walls + Animated Hinged Door */}
+      <group position={[0, 0.15, 0]}>
+        {/* Back wall */}
+        <mesh position={[0, 0.48, -0.66]}>
+          <boxGeometry args={[1.66, 0.96, 0.03]} />
+          <meshStandardMaterial
+            color={node.id === 'esp-3' ? '#FEF3C7' : '#E0F2FE'}
+            transparent
+            opacity={0.22}
+            roughness={0.2}
+          />
+          <Edges color={node.doorOpen ? '#F59E0B' : '#94A3B8'} threshold={15} />
+        </mesh>
+        {/* Left & Right glass walls */}
+        <mesh position={[-0.82, 0.48, 0]}>
+          <boxGeometry args={[0.03, 0.96, 1.32]} />
+          <meshStandardMaterial
+            color={node.id === 'esp-3' ? '#FEF3C7' : '#E0F2FE'}
+            transparent
+            opacity={0.18}
+            roughness={0.2}
+          />
+          <Edges color="#94A3B8" threshold={15} />
+        </mesh>
+        <mesh position={[0.82, 0.48, 0]}>
+          <boxGeometry args={[0.03, 0.96, 1.32]} />
+          <meshStandardMaterial
+            color={node.id === 'esp-3' ? '#FEF3C7' : '#E0F2FE'}
+            transparent
+            opacity={0.18}
+            roughness={0.2}
+          />
+          <Edges color="#94A3B8" threshold={15} />
+        </mesh>
+
+        {/* Hinged Front Door (pivots from left front edge) */}
+        <group ref={doorPivotRef} position={[-0.81, 0.48, 0.66]}>
+          <mesh position={[0.81, 0, 0]}>
+            <boxGeometry args={[1.62, 0.92, 0.03]} />
+            <meshStandardMaterial
+              color={node.doorOpen ? '#FDE68A' : '#BAE6FD'}
+              transparent
+              opacity={node.doorOpen ? 0.35 : 0.24}
+              roughness={0.15}
+            />
+            <Edges color={node.doorOpen ? '#D97706' : '#0284C7'} threshold={15} />
+          </mesh>
+          {/* Door Handle */}
+          <mesh position={[1.48, 0, 0.03]}>
+            <boxGeometry args={[0.06, 0.22, 0.04]} />
+            <meshStandardMaterial color={node.doorOpen ? '#D97706' : '#334155'} />
+          </mesh>
+        </group>
+      </group>
+
       {/* ESP32-2432S028R (Yellow Display / CYD) PCB */}
       <group position={[-0.28, 0.22, -0.06]}>
         <mesh castShadow receiveShadow>
@@ -160,10 +224,10 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
                   }`}
                 >
                   {isOffline
-                    ? `Luu Flash: ${node.flashQueue.length}`
+                    ? `Ton: ${node.flashQueue.length} (Flash)`
                     : isMesh
-                      ? 'Mesh Relay OK'
-                      : 'Da nhan du lieu'}
+                      ? `Mesh OK | Ton: ${node.flashQueue.length}`
+                      : `Da nhan | Ton: ${node.flashQueue.length}`}
                 </div>
               </div>
             </div>
@@ -287,10 +351,25 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
             <span className="font-semibold text-teal-700">{node.currentRh.toFixed(1)}%</span>
             {node.flashQueue.length > 0 && (
               <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800">
-                Flash: {node.flashQueue.length}
+                Ton: {node.flashQueue.length}
               </span>
             )}
           </div>
+          {node.doorOpen && (
+            <div className="mt-0.5 text-[9px] font-bold text-amber-700">
+              🚪 Đang mở cửa ({node.doorOpenedSec}s)
+            </div>
+          )}
+          {node.softWarning && !node.alarmConfirmed && (
+            <div className="mt-0.5 text-[9px] font-bold text-amber-600">
+              ⏳ Vượt ngưỡng {Math.floor(node.excursionSeconds / 60)}p{node.excursionSeconds % 60}s (Chưa báo giả)
+            </div>
+          )}
+          {node.alarmConfirmed && (
+            <div className="mt-0.5 text-[9px] font-extrabold text-red-600">
+              🚨 BÁO ĐỘNG THẬT (Vượt liên tục)
+            </div>
+          )}
           {isBlackout ? (
             <div className="mt-0.5 text-[9px] font-bold text-slate-500">
               ⚡ Sập nguồn (Flash giữ {node.flashQueue.length} bản ghi)

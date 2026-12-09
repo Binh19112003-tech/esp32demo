@@ -1,18 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertDelayMinutes,
   ApiExchangeLog,
   AuditEntry,
+  BackfillTimerState,
   EspNodeId,
   EspNodeState,
   FaultMode,
   FLASH_CONFIG,
   FlashInterval,
+  FlashRecord,
   PacketVisual,
   PiDatabaseRecord,
   PowerMode,
   RouteStatus,
   SystemLog,
 } from '../types/simulation';
+
+const LITTLEFS_STORAGE_KEY = 'esp32_littlefs_v1';
+
+function loadLittleFsQueues(): Partial<Record<EspNodeId, FlashRecord[]>> {
+  try {
+    const raw = localStorage.getItem(LITTLEFS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<Record<EspNodeId, FlashRecord[]>>;
+  } catch {
+    return {};
+  }
+}
+
+function saveLittleFsQueues(nodes: EspNodeState[]) {
+  try {
+    const payload: Record<string, FlashRecord[]> = {};
+    for (const n of nodes) {
+      payload[n.id] = n.flashQueue;
+    }
+    localStorage.setItem(LITTLEFS_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const PI_POSITION: [number, number, number] = [2.9, 0, -1.6];
 export const MONITOR_POSITION: [number, number, number] = [3.1, 0, 1.8];
@@ -65,6 +92,12 @@ const INITIAL_NODES: EspNodeState[] = [
     heaterDelta: 0,
     heartbeatCount: 1,
     lastAckTime: null,
+    doorOpen: false,
+    doorOpenedSec: 0,
+    powerOn: true,
+    excursionSeconds: 0,
+    softWarning: false,
+    alarmConfirmed: false,
   },
   {
     id: 'esp-2',
@@ -92,6 +125,12 @@ const INITIAL_NODES: EspNodeState[] = [
     heaterDelta: 0,
     heartbeatCount: 1,
     lastAckTime: null,
+    doorOpen: false,
+    doorOpenedSec: 0,
+    powerOn: true,
+    excursionSeconds: 0,
+    softWarning: false,
+    alarmConfirmed: false,
   },
   {
     id: 'esp-3',
@@ -119,6 +158,12 @@ const INITIAL_NODES: EspNodeState[] = [
     heaterDelta: 0,
     heartbeatCount: 1,
     lastAckTime: null,
+    doorOpen: false,
+    doorOpenedSec: 0,
+    powerOn: true,
+    excursionSeconds: 0,
+    softWarning: false,
+    alarmConfirmed: false,
   },
 ];
 
@@ -127,15 +172,15 @@ export function resolveRoute(
   allNodes: EspNodeState[],
   piOnline: boolean
 ): RouteStatus {
-  if (!piOnline) return 'offline';
+  if (!piOnline || !node.powerOn) return 'offline';
   if (node.directOnline) return 'direct';
 
-  // Mesh fallback: find nearest online sibling node connected to Pi
+  // Mesh fallback: find nearest online sibling node connected to Server
   let bestSibling: EspNodeState | null = null;
   let bestDist = Infinity;
   for (const candidate of allNodes) {
     if (candidate.id === node.id) continue;
-    if (!candidate.directOnline) continue;
+    if (!candidate.directOnline || !candidate.powerOn) continue;
     const d = dist3D(node.position, candidate.position);
     if (d < bestDist) {
       bestDist = d;
@@ -150,10 +195,24 @@ export function resolveRoute(
 }
 
 export function useSimulationEngine() {
-  const [nodes, setNodes] = useState<EspNodeState[]>(INITIAL_NODES);
+  const [nodes, setNodes] = useState<EspNodeState[]>(() => {
+    const saved = loadLittleFsQueues();
+    return INITIAL_NODES.map((n) => ({
+      ...n,
+      flashQueue: saved[n.id] ?? [],
+    }));
+  });
   const [piOnline, setPiOnline] = useState(true);
   const [powerMode, setPowerMode] = useState<PowerMode>('ac');
   const [flashInterval, setFlashInterval] = useState<FlashInterval>('10s');
+  const [alertDelayMinutes, setAlertDelayMinutes] = useState<AlertDelayMinutes>(5);
+  const [backfillTimer, setBackfillTimer] = useState<BackfillTimerState>({
+    active: false,
+    startTimeMs: null,
+    initialCount: 0,
+    lastDurationSec: null,
+    lastRecordsSynced: 0,
+  });
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState<1 | 5 | 20>(5);
   const [simSeconds, setSimSeconds] = useState(0);
@@ -205,6 +264,17 @@ export function useSimulationEngine() {
 
   const flashIntervalRef = useRef(flashInterval);
   flashIntervalRef.current = flashInterval;
+
+  const alertDelayRef = useRef(alertDelayMinutes);
+  alertDelayRef.current = alertDelayMinutes;
+
+  const backfillRef = useRef(backfillTimer);
+  backfillRef.current = backfillTimer;
+
+  // Persist LittleFS queues across power cuts & browser reloads
+  useEffect(() => {
+    saveLittleFsQueues(nodes);
+  }, [nodes]);
 
   const pushLog = useCallback(
     (source: string, level: SystemLog['level'], message: string) => {
@@ -268,18 +338,44 @@ export function useSimulationEngine() {
       let anyCrossCheckError: string | null = null;
 
       const updated = prevNodes.map((node) => {
+        if (!node.powerOn) {
+          return {
+            ...node,
+            activeRoute: 'offline' as RouteStatus,
+            buzzerActive: false,
+            softWarning: false,
+            alarmConfirmed: false,
+            samples: [],
+          };
+        }
+
         const route = resolveRoute(node, prevNodes, piOnlineRef.current);
 
         if (!isSampleTick) {
           return { ...node, activeRoute: route };
         }
 
-        // Simulate 10s SHT31-D / SHT4x reading
+        // Simulate door thermodynamics: open door -> warm air rushes in (+5..7°C), closed -> cooling returns to baseTemp
+        const targetTemp = node.doorOpen
+          ? Math.min(node.baseTemp + 6.8, node.tempRange[1] + 4.5)
+          : node.baseTemp;
+        const stepDelta = node.doorOpen ? 0.95 : -0.85;
+        let driftedTemp = node.currentTemp;
+        if (node.doorOpen) {
+          driftedTemp = Math.min(targetTemp, node.currentTemp + stepDelta);
+        } else {
+          driftedTemp =
+            node.currentTemp > node.baseTemp + 0.35
+              ? Math.max(node.baseTemp, node.currentTemp + stepDelta)
+              : node.baseTemp;
+        }
+
         let noiseT = (Math.random() - 0.5) * 0.25;
         let noiseRh = (Math.random() - 0.5) * 0.8;
-        let nextTemp = Number((node.baseTemp + noiseT + node.heaterDelta).toFixed(2));
+        let nextTemp = Number((driftedTemp + noiseT + node.heaterDelta).toFixed(2));
+        const doorRhBump = node.doorOpen ? 6.0 : 0;
         let nextRh = Number(
-          Math.max(10, Math.min(99, node.baseRh + noiseRh - node.heaterDelta * 2.5)).toFixed(2)
+          Math.max(10, Math.min(99, node.baseRh + doorRhBump + noiseRh - node.heaterDelta * 2.5)).toFixed(2)
         );
 
         if (node.faultMode === 'cross_check_drift' && node.id === 'esp-2') {
@@ -301,6 +397,38 @@ export function useSimulationEngine() {
           nextTemp > node.tempRange[1] ||
           nextRh < node.rhRange[0] ||
           nextRh > node.rhRange[1];
+
+        // Alert Delay (Debounce) anti-false-alarm logic
+        const delayThresholdSec = alertDelayRef.current * 60;
+        let nextExcursionSec = outOfThreshold ? node.excursionSeconds + 10 : 0;
+        let nextSoftWarning = false;
+        let nextAlarmConfirmed = false;
+
+        if (outOfThreshold) {
+          if (nextExcursionSec >= delayThresholdSec) {
+            nextAlarmConfirmed = true;
+            if (!node.alarmConfirmed) {
+              pushLog(
+                node.maNode,
+                'error',
+                `CẢNH BÁO THẬT: Vượt ngưỡng liên tục ≥ ${alertDelayRef.current} phút (${nextTemp}°C)! Kích hoạt còi & báo động.`
+              );
+              pushAudit(
+                'ALARM_CONFIRMED',
+                node.maNode,
+                `Vượt ngưỡng liên tục ${alertDelayRef.current} phút (${nextTemp}°C).`
+              );
+            }
+          } else {
+            nextSoftWarning = true;
+          }
+        } else if (node.softWarning) {
+          pushLog(
+            node.maNode,
+            'ack',
+            `Nhiệt độ về ngưỡng an toàn (${nextTemp}°C) trước độ trễ ${alertDelayRef.current}p → Đã chặn báo giả (False Alarm).`
+          );
+        }
 
         const nextSamples = [
           ...node.samples,
@@ -340,7 +468,11 @@ export function useSimulationEngine() {
           samples: isFlushTick ? [] : nextSamples,
           flashQueue: nextQueue,
           activeRoute: route,
-          buzzerActive: outOfThreshold || physicsAlert,
+          doorOpenedSec: node.doorOpen ? node.doorOpenedSec + 10 : 0,
+          excursionSeconds: nextExcursionSec,
+          softWarning: nextSoftWarning,
+          alarmConfirmed: nextAlarmConfirmed,
+          buzzerActive: nextAlarmConfirmed || physicsAlert,
           physicsAlert,
           heartbeatCount: isFlushTick ? node.heartbeatCount + 1 : node.heartbeatCount,
         };
@@ -417,24 +549,26 @@ export function useSimulationEngine() {
               ...prevApi.slice(0, 29),
             ]);
 
-            return [
-              {
-                id: recordToSend.id,
-                apiId: nextApiId,
-                nodeId: recordToSend.nodeId,
-                maNode: node.maNode,
-                zone: recordToSend.zone,
-                avgTemp: recordToSend.avgTemp,
-                minTemp: recordToSend.minTemp,
-                maxTemp: recordToSend.maxTemp,
-                avgRh: recordToSend.avgRh,
-                receivedAt: nowTimeStr(),
-                thoiGianApi: apiTs,
-                routeLabel,
-                ackSent: true,
-              },
-              ...prevDb.slice(0, 39),
-            ];
+            return prevDb.some((r) => r.nodeId === recordToSend.nodeId && r.thoiGianApi === apiTs)
+              ? prevDb
+              : [
+                  {
+                    id: recordToSend.id,
+                    apiId: nextApiId,
+                    nodeId: recordToSend.nodeId,
+                    maNode: node.maNode,
+                    zone: recordToSend.zone,
+                    avgTemp: recordToSend.avgTemp,
+                    minTemp: recordToSend.minTemp,
+                    maxTemp: recordToSend.maxTemp,
+                    avgRh: recordToSend.avgRh,
+                    receivedAt: nowTimeStr(),
+                    thoiGianApi: apiTs,
+                    routeLabel,
+                    ackSent: true,
+                  },
+                  ...prevDb.slice(0, 299),
+                ];
           });
 
           pushLog(
@@ -449,6 +583,32 @@ export function useSimulationEngine() {
             lastAckTime: Date.now(),
           };
         });
+
+        const totalRemaining = nodesAfterAck.reduce((acc, n) => acc + n.flashQueue.length, 0);
+        if (totalRemaining > 1 && !backfillRef.current.active) {
+          setBackfillTimer({
+            active: true,
+            startTimeMs: Date.now(),
+            initialCount: totalRemaining + 1,
+            lastDurationSec: backfillRef.current.lastDurationSec,
+            lastRecordsSynced: backfillRef.current.lastRecordsSynced,
+          });
+        } else if (totalRemaining === 0 && backfillRef.current.active && backfillRef.current.startTimeMs) {
+          const elapsedSec = Number(((Date.now() - backfillRef.current.startTimeMs) / 1000).toFixed(1));
+          const syncedCount = backfillRef.current.initialCount;
+          setBackfillTimer({
+            active: false,
+            startTimeMs: null,
+            initialCount: 0,
+            lastDurationSec: elapsedSec,
+            lastRecordsSynced: syncedCount,
+          });
+          pushLog(
+            'BACKFILL',
+            'ack',
+            `Hoàn tất Backfill ${syncedCount} bản ghi về Ton = 0 trong ${elapsedSec}s (0% trùng lặp)!`
+          );
+        }
 
         return nodesAfterAck;
       } else if (isFlushTick) {
@@ -674,6 +834,177 @@ export function useSimulationEngine() {
     [pushLog, pushAudit]
   );
 
+  const toggleNodeDoor = useCallback(
+    (id: EspNodeId) => {
+      setNodes((prev) =>
+        prev.map((n) => {
+          if (n.id !== id) return n;
+          const nextDoor = !n.doorOpen;
+          pushLog(
+            n.maNode,
+            nextDoor ? 'warn' : 'info',
+            nextDoor
+              ? `Mở cửa ${n.zone} — Khí nóng tràn vào, nhiệt độ bắt đầu tăng (độ trễ báo động: ${alertDelayRef.current}p).`
+              : `Đóng cửa ${n.zone} — Hệ thống làm lạnh kéo nhiệt độ về ngưỡng chuẩn.`
+          );
+          pushAudit('DOOR_STATE', n.maNode, nextDoor ? 'Mở cửa tủ/phòng' : 'Đóng cửa tủ/phòng');
+          return { ...n, doorOpen: nextDoor, doorOpenedSec: 0 };
+        })
+      );
+    },
+    [pushLog, pushAudit]
+  );
+
+  const toggleNodePower = useCallback(
+    (id: EspNodeId) => {
+      setNodes((prev) => {
+        const next = prev.map((n) => {
+          if (n.id !== id) return n;
+          const nextPower = !n.powerOn;
+          pushLog(
+            n.maNode,
+            nextPower ? 'ack' : 'error',
+            nextPower
+              ? `Cấp nguồn lại! Boot từ LittleFS: khôi phục nguyên vẹn Ton = ${n.flashQueue.length} bản ghi.`
+              : `Ngắt nguồn đột ngột! RAM tắt nhưng LittleFS vẫn giữ nguyên Ton = ${n.flashQueue.length} bản ghi.`
+          );
+          pushAudit(
+            'NODE_POWER',
+            n.maNode,
+            nextPower ? `Cắm nguồn lại (LittleFS Ton=${n.flashQueue.length})` : `Rút nguồn (LittleFS Ton=${n.flashQueue.length})`
+          );
+          return {
+            ...n,
+            powerOn: nextPower,
+            buzzerActive: false,
+            softWarning: false,
+            alarmConfirmed: false,
+          };
+        });
+        return next.map((n) => ({ ...n, activeRoute: resolveRoute(n, next, piOnlineRef.current) }));
+      });
+    },
+    [pushLog, pushAudit]
+  );
+
+  const simulateDoorPulse = useCallback(
+    (id: EspNodeId) => {
+      setNodes((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, doorOpen: true, doorOpenedSec: 0 } : n))
+      );
+      pushLog('SCENARIO', 'warn', `Bắt đầu test Mở cửa 90s (${id.toUpperCase()}): nhiệt độ tăng vọt rồi tự đóng để kiểm tra chống báo giả.`);
+      setTimeout(() => {
+        setNodes((prev) => prev.map((n) => (n.id === id ? { ...n, doorOpen: false } : n)));
+        pushLog('SCENARIO', 'info', `Đã tự đóng cửa (${id.toUpperCase()}) sau 90s mô phỏng — nhiệt độ đang hồi về ngưỡng chuẩn.`);
+      }, 4500);
+    },
+    [pushLog]
+  );
+
+  const simulateBackfillOutage = useCallback(
+    (id: EspNodeId, count = 60) => {
+      const nowMs = Date.now();
+      setNodes((prev) => {
+        const next = prev.map((n) => {
+          if (n.id !== id) return n;
+          const generated: FlashRecord[] = Array.from({ length: count }, (_, idx) => {
+            const ts = nowMs - (count - idx) * 10000;
+            const jitter = (Math.random() - 0.5) * 0.3;
+            const tVal = Number((n.baseTemp + jitter).toFixed(2));
+            const rhVal = Number((n.baseRh + jitter * 2).toFixed(2));
+            return {
+              id: `outage-${n.id}-${ts}-${idx}`,
+              nodeId: n.id,
+              zone: n.zone,
+              avgTemp: tVal,
+              minTemp: Number((tVal - 0.1).toFixed(2)),
+              maxTemp: Number((tVal + 0.1).toFixed(2)),
+              avgRh: rhVal,
+              minRh: Number((rhVal - 0.3).toFixed(2)),
+              maxRh: Number((rhVal + 0.3).toFixed(2)),
+              ts,
+              samplesCount: 1,
+              heartbeat: n.heartbeatCount + idx + 1,
+            };
+          });
+          return {
+            ...n,
+            directOnline: false,
+            flashQueue: [...n.flashQueue, ...generated],
+          };
+        });
+        return next.map((n) => ({ ...n, activeRoute: resolveRoute(n, next, piOnlineRef.current) }));
+      });
+      setPiOnline(false);
+      pushLog(
+        'SCENARIO',
+        'error',
+        `Test Store-and-Forward: Ngắt Server/Wi-Fi 10–15p → LittleFS đang giữ Ton = ${count} bản ghi! Bật lại Server để bấm giờ Backfill.`
+      );
+      pushAudit('TEST_BACKFILL', id.toUpperCase(), `Nạp giả lập mất mạng ${count} bản ghi (Ton=${count}).`);
+    },
+    [pushLog, pushAudit]
+  );
+
+  const simulatePowerCut30s = useCallback(
+    (id: EspNodeId) => {
+      toggleNodePower(id);
+      pushLog('SCENARIO', 'warn', `Đang test mất điện đột ngột 30s (${id.toUpperCase()})... Tự cấp điện lại sau 4 giây.`);
+      setTimeout(() => {
+        toggleNodePower(id);
+      }, 4000);
+    },
+    [toggleNodePower, pushLog]
+  );
+
+  const generate30MinCsvDataset = useCallback(() => {
+    const nowMs = Date.now();
+    const totalSteps = 30; // 30 minutes @ 1 min interval for clean Paper/Poster CSV
+    const generatedRows: PiDatabaseRecord[] = [];
+
+    nodes.forEach((n) => {
+      for (let m = totalSteps; m >= 1; m--) {
+        const ts = new Date(nowMs - m * 60000);
+        const apiTs = formatApiTimestamp(ts);
+        // Include a realistic 2-minute door spike around minute 18-19
+        const isDoorSpike = m === 18 || m === 17;
+        const isBackfillSegment = m >= 10 && m <= 14;
+        const tempSpike = isDoorSpike ? 5.2 : 0;
+        const tAvg = Number((n.baseTemp + tempSpike + (Math.random() - 0.5) * 0.4).toFixed(2));
+        const rhAvg = Number((n.baseRh + (isDoorSpike ? 6 : 0) + (Math.random() - 0.5) * 1.2).toFixed(2));
+        const nextId = apiSeqRef.current++;
+        generatedRows.push({
+          id: `paper-${n.id}-${m}-${nextId}`,
+          apiId: nextId,
+          nodeId: n.id,
+          maNode: n.maNode,
+          zone: n.zone,
+          avgTemp: tAvg,
+          minTemp: Number((tAvg - 0.15).toFixed(2)),
+          maxTemp: Number((tAvg + 0.15).toFixed(2)),
+          avgRh: rhAvg,
+          receivedAt: nowTimeStr(),
+          thoiGianApi: apiTs,
+          routeLabel: isBackfillSegment ? 'Backfill (Flash → Server)' : 'Direct → Server VM',
+          ackSent: true,
+        });
+      }
+    });
+
+    setDbRecords((prev) => {
+      const existingKeys = new Set(prev.map((r) => `${r.nodeId}-${r.thoiGianApi}`));
+      const uniqueNew = generatedRows.filter((r) => !existingKeys.has(`${r.nodeId}-${r.thoiGianApi}`));
+      return [...uniqueNew, ...prev].slice(0, 300);
+    });
+
+    pushLog(
+      'PAPER-CSV',
+      'ack',
+      `Đã tạo bộ dữ liệu 30 phút đồng thời cho cả 3 Node (ESP01, ESP02, ESP03) gồm cả đoạn mở cửa & Backfill. Sẵn sàng xuất CSV!`
+    );
+    pushAudit('DATASET_30M', 'ALL-NODES', 'Tạo bộ dữ liệu 30 phút 3 Node (ESP01-03) phục vụ xuất CSV Paper/Poster.');
+  }, [nodes, pushLog, pushAudit]);
+
   return {
     nodes,
     piOnline,
@@ -681,9 +1012,18 @@ export function useSimulationEngine() {
     changePowerMode,
     flashInterval,
     changeFlashInterval,
+    alertDelayMinutes,
+    setAlertDelayMinutes,
+    backfillTimer,
     simulateMeshOutage,
     simulateTotalNetworkOutage,
     restoreAllNetwork,
+    toggleNodeDoor,
+    toggleNodePower,
+    simulateDoorPulse,
+    simulateBackfillOutage,
+    simulatePowerCut30s,
+    generate30MinCsvDataset,
     running,
     setRunning,
     speed,

@@ -6,6 +6,18 @@ export type PowerMode = 'ac' | 'ups' | 'blackout';
 
 export type FlashInterval = '10s' | '60s';
 
+export type SimSpeed = 1 | 10 | 60;
+
+export type AlertDelayMinutes = 1 | 5 | 10 | 15;
+
+export interface BackfillTimerState {
+  active: boolean;
+  startTimeMs: number | null;
+  initialCount: number;
+  lastDurationSec: number | null;
+  lastRecordsSynced: number;
+}
+
 export const FLASH_CONFIG = {
   chipTotalKb: 4096,
   codeUsedKb: 327,
@@ -71,6 +83,12 @@ export interface EspNodeState {
   heaterDelta: number;
   heartbeatCount: number;
   lastAckTime: number | null;
+  doorOpen: boolean;
+  doorOpenedSec: number;
+  powerOn: boolean;
+  excursionSeconds: number;
+  softWarning: boolean;
+  alarmConfirmed: boolean;
 }
 
 export interface PiDatabaseRecord {

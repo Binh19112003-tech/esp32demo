@@ -79,9 +79,18 @@ export function App() {
         onChangePowerMode={sim.changePowerMode}
         flashInterval={sim.flashInterval}
         onChangeFlashInterval={sim.changeFlashInterval}
+        alertDelayMinutes={sim.alertDelayMinutes}
+        onChangeAlertDelay={sim.setAlertDelayMinutes}
+        backfillTimer={sim.backfillTimer}
         onSimulateMeshOutage={sim.simulateMeshOutage}
         onSimulateTotalOutage={sim.simulateTotalNetworkOutage}
         onRestoreAllNetwork={sim.restoreAllNetwork}
+        onToggleNodeDoor={sim.toggleNodeDoor}
+        onToggleNodePower={sim.toggleNodePower}
+        onSimulateDoorPulse={sim.simulateDoorPulse}
+        onSimulateBackfillOutage={sim.simulateBackfillOutage}
+        onSimulatePowerCut30s={sim.simulatePowerCut30s}
+        onGenerate30MinCsv={sim.generate30MinCsvDataset}
         running={sim.running}
         onToggleRunning={() => sim.setRunning((r) => !r)}
         speed={sim.speed}

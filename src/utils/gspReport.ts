@@ -59,14 +59,14 @@ export function exportGspCsv(
   }
 
   lines.push('');
-  lines.push('2. DU LIEU SQLITE DA GHI NHAN (1 PHUT AVG / MIN / MAX)');
-  lines.push('ID,Thoi gian,Node,Khu vuc,Avg Temp (C),Min Temp (C),Max Temp (C),Avg RH (%),Tuyen truyen,ACK');
+  lines.push('2. DU LIEU SERVER DA GHI NHAN (1 PHUT AVG / MIN / MAX)');
+  lines.push('ID,Thoi gian (API),maNode,Khu vuc,Avg Temp (C),Min Temp (C),Max Temp (C),Avg RH (%),Tuyen truyen,ACK');
   for (const r of dbRecords) {
     lines.push(
       [
         r.id,
-        r.receivedAt,
-        r.nodeId.toUpperCase(),
+        r.thoiGianApi,
+        r.maNode,
         r.zone,
         r.avgTemp.toFixed(2),
         r.minTemp.toFixed(2),
