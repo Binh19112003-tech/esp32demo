@@ -21,6 +21,7 @@ import {
   SystemLog,
 } from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
+import { HisMonitorView } from './HisMonitorView';
 
 interface DashboardModalProps {
   open: boolean;
@@ -49,6 +50,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   onRecordAudit,
   crossCheckAlert,
 }) => {
+  const [viewMode, setViewMode] = useState<'his' | 'gsp'>('his');
   const [rightTab, setRightTab] = useState<'api' | 'serial' | 'audit'>('api');
   if (!open) return null;
 
@@ -66,19 +68,25 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
       <div className="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#FAF5EC] shadow-2xl">
         {/* Top Bar */}
-        <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-6 py-3">
           <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-orange-500 px-2.5 py-1 font-mono text-xs font-bold text-white">
-              pi-gateway.local
-            </div>
-            <div>
-              <h2 className="text-base font-extrabold text-slate-900">
-                Hệ thống Giám sát Nhiệt Ẩm Kế Y Tế (WHO TRS 961 / GSP)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Máy chủ cục bộ Raspberry Pi • LittleFS {FLASH_CONFIG.littleFsFreeKb} KB (12B struct:{' '}
-                {flashInterval === '10s' ? '13.8 ngày @10s' : '83.0 ngày @1p'})
-              </p>
+            <div className="flex rounded-lg bg-slate-100 p-0.5">
+              <button
+                onClick={() => setViewMode('his')}
+                className={`rounded-md px-3 py-1 text-xs font-bold transition ${
+                  viewMode === 'his' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Giao diện HIS (192.168.1.212)
+              </button>
+              <button
+                onClick={() => setViewMode('gsp')}
+                className={`rounded-md px-3 py-1 text-xs font-bold transition ${
+                  viewMode === 'gsp' ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                GSP, API & Audit Trail
+              </button>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -113,6 +121,11 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
         </div>
 
         {/* Content */}
+        {viewMode === 'his' ? (
+          <div className="flex-1 overflow-hidden">
+            <HisMonitorView nodes={nodes} dbRecords={dbRecords} />
+          </div>
+        ) : (
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
           {crossCheckAlert && (
             <div className="flex items-center gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
@@ -391,6 +404,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

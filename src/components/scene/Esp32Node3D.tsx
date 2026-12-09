@@ -113,15 +113,61 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
         {/* TFT Screen Glowing Face (Matches real ESP01 screen) */}
         <mesh position={[0, 0.072, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[0.64, 0.86]} />
-          <meshBasicMaterial color={isBlackout ? '#090D16' : '#111827'} />
+          <meshBasicMaterial color={isBlackout ? '#090D16' : '#0B0F19'} />
         </mesh>
 
-        {/* Blue Header Bar on TFT */}
+        {/* Live Embedded TFT 2.8" UI matching real ESP01 photo */}
         {!isBlackout && (
-          <mesh position={[0, 0.074, -0.36]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[0.64, 0.12]} />
-            <meshBasicMaterial color="#1D4ED8" />
-          </mesh>
+          <Html
+            transform
+            position={[0, 0.076, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={0.072}
+            zIndexRange={[10, 0]}
+          >
+            <div className="pointer-events-none h-[440px] w-[330px] select-none overflow-hidden rounded bg-[#0B0F19] font-sans text-white">
+              {/* Blue Header Bar */}
+              <div className="bg-[#1D4ED8] py-2 text-center text-base font-extrabold tracking-wide text-white">
+                NHIET AM KE - {node.maNode}
+              </div>
+
+              {/* 2 Metric Boxes: NHIET DO & DO AM */}
+              <div className="grid grid-cols-2 gap-2.5 p-3">
+                <div className="flex h-[250px] flex-col items-center justify-between rounded-lg border-2 border-red-500/80 bg-[#111827] p-3">
+                  <div className="text-sm font-bold tracking-wider text-red-400">NHIET DO</div>
+                  <div className="font-mono text-5xl font-extrabold text-white">
+                    {node.currentTemp.toFixed(1)}
+                  </div>
+                  <div className="text-xs font-semibold text-slate-400">do C</div>
+                </div>
+                <div className="flex h-[250px] flex-col items-center justify-between rounded-lg border-2 border-sky-400/80 bg-[#111827] p-3">
+                  <div className="text-sm font-bold tracking-wider text-sky-300">DO AM</div>
+                  <div className="font-mono text-5xl font-extrabold text-white">
+                    {Math.round(node.currentRh)}
+                  </div>
+                  <div className="text-xs font-semibold text-slate-400">%</div>
+                </div>
+              </div>
+
+              {/* Footer WiFi + API/Flash Status */}
+              <div className="px-3 pt-1">
+                <div className="font-mono text-xs text-lime-400">
+                  WiFi: {isOffline ? 'MAT KET NOI' : `192.168.1.${100 + Number(node.maNode.slice(-1))}`}
+                </div>
+                <div
+                  className={`mt-1 text-lg font-bold ${
+                    isOffline ? 'text-amber-400' : isMesh ? 'text-orange-400' : 'text-lime-400'
+                  }`}
+                >
+                  {isOffline
+                    ? `Luu Flash: ${node.flashQueue.length}`
+                    : isMesh
+                      ? 'Mesh Relay OK'
+                      : 'Da nhan du lieu'}
+                </div>
+              </div>
+            </div>
+          </Html>
         )}
 
         {/* USB Port */}
