@@ -48,6 +48,12 @@ void apiHienTai() {
   }
   d["loiCamBien"] = loiCamBien;
   d["cuuHo"]  = cheDoCuuHo;
+  d["baoDong"] = baoDong;                // Eq. 5
+  d["canhBao"] = canhBaoMem;             // ngoài ngưỡng, còn trong ân hạn τ_g
+  d["cuaMo"]   = cuaMoSuyRa;
+  d["giayVuot"] = giayVuot;
+  d["tauG"]    = tauGPhut;
+  if (baoDong || canhBaoMem) d["vuot"] = moTaVuot();
   d["luc"]    = gioGui;
   d["thongDiep"] = thongDiep;
   String s;

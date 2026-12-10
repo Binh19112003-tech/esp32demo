@@ -11,6 +11,16 @@ FLAG_HEATER = 0x04
 FLAG_SENSOR_FAULT = 0x08      # Tầng 1a trên node: Td > T hoặc AH nhảy bất thường
 FLAG_TIME_ADJUSTED = 0x80
 
+# Loại sự kiện trong nhật ký (audit trail GSP)
+EV_NODE_OFFLINE = 'NODE_OFFLINE'      # 90 s không nhận gói nào
+EV_NODE_ONLINE = 'NODE_ONLINE'
+EV_ALARM_ON = 'BAO_DONG'              # firmware báo động thật theo Eq. 5
+EV_ALARM_OFF = 'HET_BAO_DONG'
+EV_OUT_OF_RANGE = 'VUOT_NGUONG'       # số đo ra ngoài ngưỡng (kể cả lúc còn trong ân hạn τ_g)
+EV_BACK_IN_RANGE = 'TRO_LAI_NGUONG'
+EV_SENSOR_FAULT = 'LOI_CAM_BIEN'      # Tầng 1a
+EV_DOOR_OPEN = 'MO_CUA'               # firmware nhận biết mở cửa (dT/dt tăng vọt)
+
 
 @dataclass(frozen=True)
 class NodeConfig:
@@ -61,6 +71,17 @@ class NodeStatus:
     mkt: float | None     # Mean Kinetic Temperature 24 h gần nhất của node (°C) - Eq. 6
     sensor_fault: bool = False
     heartbeat: Heartbeat | None = None
+    alarm: bool = False                 # bản ghi mới nhất mang cờ báo động (Eq. 5, firmware quyết định)
+    door_open: bool = False
+
+
+@dataclass(frozen=True)
+class Event:
+    ma_node: str
+    kind: str             # EV_...
+    at: int               # thời điểm xảy ra (giây Unix): giờ đo của bản ghi, hoặc lúc mất/có lại kết nối
+    detail: str
+    id: int | None = None
 
 
 @dataclass(frozen=True)

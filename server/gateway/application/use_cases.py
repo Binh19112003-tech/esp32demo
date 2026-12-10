@@ -7,8 +7,8 @@ from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from ..domain import calculations as calc
-from ..domain.models import (DAY, MONTH, DaySummary, Heartbeat, HistoryBucket, Measurement, NodeConfig, NodeStatus,
-                             Step)
+from ..domain.models import (DAY, EV_NODE_OFFLINE, EV_NODE_ONLINE, FLAG_ALARM, FLAG_DOOR_OPEN, MONTH, DaySummary,
+                             Event, Heartbeat, HistoryBucket, Measurement, NodeConfig, NodeStatus, Step)
 from .ports import MeasurementRepository
 
 Clock = Callable[[], float]
@@ -56,6 +56,8 @@ class IngestMeasurement:
         m = calc.make_measurement(cmd.ma_node, cmd.measured_at, cmd.temp, cmd.rh, now,
                                   cmd.dew_point, cmd.abs_humidity, cmd.flags)
         id_, created = self._repo.add(m)
+        if created:   # trùng thì đã ghi sự kiện ở lần nhận trước
+            self._repo.add_events(calc.record_events(cfg, self._repo.previous(m.ma_node, m.measured_at), m))
         if cmd.heartbeat is not None:   # tình trạng hiện tại của thiết bị, kể cả khi gói đang là gửi bù
             self._repo.save_heartbeat(cmd.ma_node, replace(cmd.heartbeat, received_at=now))
         return IngestResult(id_, duplicate=not created)
@@ -84,6 +86,8 @@ class ListNodeStatus:
                 mkt=mkt,
                 sensor_fault=calc.has_sensor_fault(m),
                 heartbeat=heartbeats.get(ma),
+                alarm=calc.has_flag(m, FLAG_ALARM),
+                door_open=calc.has_flag(m, FLAG_DOOR_OPEN),
             ))
         return out
 
@@ -124,6 +128,40 @@ class GetDailySummary:
         if cfg is None:
             raise UnknownNode(ma_node)
         return [calc.summarize_day(a) for a in self._repo.daily(cfg)]
+
+
+class SuperviseNodes:
+    """Chạy định kỳ (10 s): ghi NODE_OFFLINE khi 90 s không nhận gói, NODE_ONLINE khi có lại (bài báo III.C)."""
+
+    def __init__(self, repo: MeasurementRepository, nodes: dict[str, NodeConfig], clock: Clock):
+        self._repo, self._nodes, self._clock = repo, nodes, clock
+
+    def execute(self) -> list[Event]:
+        now = int(self._clock())
+        latest = self._repo.latest_per_node()
+        new: list[Event] = []
+        for ma in self._nodes:
+            if ma not in latest:
+                continue                      # chưa từng gửi gì: không có gì để báo mất
+            last_seen = latest[ma][1]
+            last = self._repo.last_event(ma, (EV_NODE_OFFLINE, EV_NODE_ONLINE))
+            offline_logged = last is not None and last.kind == EV_NODE_OFFLINE
+            if not calc.is_online(last_seen, now) and not offline_logged:
+                new.append(Event(ma, EV_NODE_OFFLINE, last_seen + calc.OFFLINE_AFTER_S,
+                                 f'Quá {calc.OFFLINE_AFTER_S} s không nhận gói nào'))
+            elif calc.is_online(last_seen, now) and offline_logged:
+                mat = last_seen - (last.at - calc.OFFLINE_AFTER_S)
+                new.append(Event(ma, EV_NODE_ONLINE, last_seen, f'Có kết nối lại sau {calc.format_duration(mat)}'))
+        self._repo.add_events(new)
+        return new
+
+
+class GetEvents:
+    def __init__(self, repo: MeasurementRepository):
+        self._repo = repo
+
+    def execute(self, ma_node: str | None, start: int | None, end: int | None, limit: int) -> list[Event]:
+        return self._repo.events(ma_node, start, end, max(1, min(limit, 1000)))
 
 
 class ImportMeasurements:

@@ -6,7 +6,7 @@ import { DashboardModal } from './components/ui/DashboardModal';
 import { LiveSidebar } from './components/ui/LiveSidebar';
 import { useLiveData } from './live/useLiveData';
 import { useSimulationEngine } from './simulation/useSimulationEngine';
-import { EspNodeId, SystemLog } from './types/simulation';
+import { AuditEntry, EspNodeId, SystemLog } from './types/simulation';
 
 export function App() {
   const sim = useSimulationEngine();
@@ -34,6 +34,17 @@ export function App() {
       }
     : undefined;
   const latestLog = isLive ? liveLog : sim.logs[0];
+  // Live: audit trail = nhật ký sự kiện server ghi (tab Audit + báo cáo PDF/CSV GSP)
+  const auditTrail: AuditEntry[] = isLive
+    ? live.events.map((e) => ({
+        id: String(e.id),
+        time: e.thoiGian,
+        user: 'gateway',
+        action: e.loai,
+        target: e.maNode,
+        detail: e.chiTiet,
+      }))
+    : sim.auditTrail;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#FAF5EC] text-slate-900">
@@ -111,7 +122,7 @@ export function App() {
 
       {/* Right: Live -> trạng thái thật; Mô phỏng -> nút tiêm lỗi/kịch bản */}
       {isLive ? (
-        <LiveSidebar apiNodes={live.apiNodes} error={live.error} lastOk={live.lastOk} />
+        <LiveSidebar apiNodes={live.apiNodes} events={live.events} error={live.error} lastOk={live.lastOk} />
       ) : (
       <ControlSidebar
         nodes={sim.nodes}
@@ -163,7 +174,7 @@ export function App() {
         dbRecords={dbRecords}
         apiLogs={isLive ? [] : sim.apiLogs}
         logs={isLive ? [] : sim.logs}
-        auditTrail={isLive ? [] : sim.auditTrail}
+        auditTrail={auditTrail}
         onRecordAudit={sim.pushAudit}
         crossCheckAlert={isLive ? null : sim.crossCheckAlert}
       />

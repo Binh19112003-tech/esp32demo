@@ -6,7 +6,7 @@ import threading
 from typing import Iterable
 
 from ..domain.calculations import BACKFILL_AFTER_S, mkt_term
-from ..domain.models import DAY, DayAggregate, Heartbeat, HistoryBucket, Measurement, NodeConfig
+from ..domain.models import DAY, DayAggregate, Event, Heartbeat, HistoryBucket, Measurement, NodeConfig
 from .time_format import UTC_OFFSET_S
 
 _SCHEMA = """
@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS node_state(   -- heartbeat mới nhất của mỗi n
   uptime INTEGER, rssi INTEGER, heap INTEGER, ton INTEGER, ghiDe INTEGER,
   ip TEXT, camBien TEXT, nhanLuc INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS events(       -- nhật ký sự kiện (audit trail GSP), chỉ thêm, không sửa
+  id INTEGER PRIMARY KEY,
+  maNode TEXT NOT NULL, loai TEXT NOT NULL,
+  luc INTEGER NOT NULL,                  -- thời điểm xảy ra (giây Unix)
+  chiTiet TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_luc ON events(luc);
 """
 _COLS = 'maNode, thoiGian, t, h, td, ah, co, nhanLuc'
 
@@ -148,3 +155,32 @@ class SqliteMeasurementRepository:
                                    r['nhanLuc'])
             for r in rows
         }
+
+    def previous(self, ma_node: str, measured_at: int) -> Measurement | None:
+        with self._lock:
+            r = self._db.execute(f'SELECT {_COLS} FROM records WHERE maNode=? AND thoiGian<? '
+                                 'ORDER BY thoiGian DESC LIMIT 1', (ma_node, measured_at)).fetchone()
+        return None if r is None else Measurement(r['maNode'], r['thoiGian'], r['t'], r['h'], r['td'], r['ah'],
+                                                  r['co'], r['nhanLuc'])
+
+    def add_events(self, events: Iterable[Event]) -> None:
+        rows = [(e.ma_node, e.kind, e.at, e.detail) for e in events]
+        if not rows:
+            return
+        with self._lock, self._db:
+            self._db.executemany('INSERT INTO events(maNode, loai, luc, chiTiet) VALUES (?,?,?,?)', rows)
+
+    def last_event(self, ma_node: str, kinds: tuple[str, ...]) -> Event | None:
+        q = ','.join('?' * len(kinds))
+        with self._lock:
+            r = self._db.execute(f'SELECT * FROM events WHERE maNode=? AND loai IN ({q}) ORDER BY luc DESC, id DESC '
+                                 'LIMIT 1', (ma_node, *kinds)).fetchone()
+        return None if r is None else Event(r['maNode'], r['loai'], r['luc'], r['chiTiet'], r['id'])
+
+    def events(self, ma_node: str | None, start: int | None, end: int | None, limit: int) -> list[Event]:
+        with self._lock:
+            rows = self._db.execute(
+                'SELECT * FROM events WHERE (:ma IS NULL OR maNode=:ma) AND (:tu IS NULL OR luc>=:tu) '
+                'AND (:den IS NULL OR luc<=:den) ORDER BY luc DESC, id DESC LIMIT :lim',
+                {'ma': ma_node, 'tu': start, 'den': end, 'lim': limit}).fetchall()
+        return [Event(r['maNode'], r['loai'], r['luc'], r['chiTiet'], r['id']) for r in rows]

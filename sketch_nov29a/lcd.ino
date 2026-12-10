@@ -38,11 +38,12 @@ void inGiua(const String& s, int x, int w, int y, uint8_t size, uint16_t mau) {
   tft.print(s);
 }
 
+int tieuDeDaVe = -1;                     // trạng thái thanh tiêu đề đang vẽ (-1 = phải vẽ lại)
+
 void veKhung() {
   tft.fillScreen(DEN);
   qrDaVe = "";                           // màn hình vừa xoá -> phải vẽ lại mã QR
-  tft.fillRect(0, 0, 320, 30, XANH_DUONG);
-  inGiua("NHIET AM KE - " + maNode, 0, 320, 8, 2, TRANG);
+  tieuDeDaVe = -1;
 
   tft.drawRoundRect(6, 36, 150, 120, 12, CAM);
   tft.drawRoundRect(164, 36, 150, 120, 12, XANH_NGOC);
@@ -98,8 +99,21 @@ void veManHinhCauHinh() {
   inGiua("neu trang khong tu mo", 160, 160, 222, 1, XAM);
 }
 
+// Thanh tiêu đề = đèn báo trạng thái (Eq. 5): xanh bình thường, vàng đang trong ân hạn τ_g, đỏ báo động
+void veTieuDe() {
+  int tt = baoDong ? 2 : canhBaoMem ? 1 : 0;
+  if (tt == tieuDeDaVe && tt != 1) return;   // vàng có đếm giây nên vẽ lại mỗi lần
+  tieuDeDaVe = tt;
+  tft.fillRect(0, 0, 320, 30, tt == 2 ? DO : tt == 1 ? VANG : XANH_DUONG);
+  String s = tt == 2 ? "BAO DONG " + moTaVuot()
+           : tt == 1 ? (cuaMoSuyRa ? "CUA MO? " : "VUOT ") + String(giayVuot) + "/" + String((int)(tauGPhut * 60)) + "s"
+           : "NHIET AM KE - " + maNode;
+  inGiua(s, 0, 320, 8, 2, tt == 1 ? DEN : TRANG);
+}
+
 void veGiaTri() {
   if (cheDoCauHinh) return;   // đang hiện màn hình cấu hình, không vẽ đè (vẫn đo + lưu ngầm)
+  veTieuDe();
   tft.fillRect(12, 70, 138, 56, DEN);
   tft.fillRect(170, 70, 138, 56, DEN);
   inGiua(isnan(nhietDo) ? "--" : String(nhietDo, 1), 6, 150, 82, 4, TRANG);

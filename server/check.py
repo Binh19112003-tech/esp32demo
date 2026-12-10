@@ -13,8 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gateway.application.use_cases import (GetDailySummary, GetHistory, ImportMeasurements, IngestMeasurement,
-                                          ListNodeStatus)
+from gateway.application.use_cases import (GetDailySummary, GetEvents, GetHistory, ImportMeasurements,
+                                          IngestMeasurement, ListNodeStatus, SuperviseNodes)
 from gateway.domain import calculations as calc
 from gateway.domain.models import NodeConfig
 from gateway.infrastructure.csv_source import read_measurements
@@ -28,6 +28,7 @@ assert abs(calc.abs_humidity(25, 50) - 11.5) < 0.1
 assert calc.mean_kinetic_temperature([6.0, 6.0]) == 6.0
 assert calc.mean_kinetic_temperature([2.0, 8.0]) > 5.0          # MKT luôn >= trung bình cộng
 assert calc.mean_kinetic_temperature([]) is None
+assert calc.format_duration(400) == '6 phút 40 giây' and calc.format_duration(132939) == '1 ngày 12 giờ 55 phút'
 # Mức gộp tự động: <= 500 điểm, mịn nhất có thể
 assert calc.choose_step(5 * 3600) == 60          # 5 h: 1800 bản ghi > 500 -> theo phút (300 điểm)
 assert calc.choose_step(3600) == 1               # 1 h: 360 bản ghi -> từng bản ghi
@@ -43,7 +44,7 @@ nodes = {
 repo = SqliteMeasurementRepository(':memory:')
 clock = lambda: now[0]
 uc = ApiUseCases(IngestMeasurement(repo, nodes, clock), ListNodeStatus(repo, nodes, clock),
-                 GetHistory(repo, clock), GetDailySummary(repo, nodes))
+                 GetHistory(repo, clock), GetDailySummary(repo, nodes), GetEvents(repo))
 srv = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(uc, None))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{srv.server_address[1]}'
@@ -170,6 +171,34 @@ try:
     assert h2['rssi'] is None and h2['ip'] is None and h2['uptime'] is None
     assert next(n for n in ns if n['maNode'] == 'ESP01')['loiCamBien'] is False   # bản ghi mới nhất không có cờ
     assert next(n for n in ns if n['maNode'] == 'ESP02')['heartbeat'] is None
+
+    # Nhật ký sự kiện (M4): sinh ra khi trạng thái đổi giữa 2 bản ghi liên tiếp theo giờ đo
+    now[0] = parse_local('2026-12-12 10:00:45')
+    seq = [('10:00:00', 6.0, 0), ('10:00:10', 8.6, 0x01), ('10:00:20', 8.4, 0), ('10:00:30', 8.5, 0x02),
+           ('10:00:30', 8.5, 0x02), ('10:00:40', 7.5, 0)]          # 1 bản trùng: không sinh thêm sự kiện
+    for gio, t, co in seq:
+        assert req('POST', '/aiot/do-moi-truong', {**mau(f'2026-12-12 {gio}', t, 'ESP02'), 'co': co})[0] == 201
+    t12 = parse_local('2026-12-12 00:00:00')
+    _, _, evs = req('GET', f'/api/events?maNode=ESP02&tu={t12}')
+    kinds = [(e['thoiGian'][11:], e['loai']) for e in reversed(evs)]
+    assert kinds == [('10:00:10', 'MO_CUA'), ('10:00:10', 'VUOT_NGUONG'), ('10:00:30', 'BAO_DONG'),
+                     ('10:00:40', 'HET_BAO_DONG'), ('10:00:40', 'TRO_LAI_NGUONG')], kinds
+    _, _, ns = req('GET', '/api/nodes')
+    e2 = next(n for n in ns if n['maNode'] == 'ESP02')
+    assert e2['baoDong'] is False and e2['cuaMo'] is False
+
+    # Giám sát: 90 s im lặng -> NODE_OFFLINE (đúng 1 lần, lúc lastSeen + 90), gửi lại -> NODE_ONLINE
+    sup = SuperviseNodes(repo, nodes, clock)
+    now[0] += 100
+    assert [e.kind for e in sup.execute() if e.ma_node == 'ESP02'] == ['NODE_OFFLINE']
+    assert [e for e in sup.execute() if e.ma_node == 'ESP02'] == []
+    off = repo.last_event('ESP02', ('NODE_OFFLINE',))
+    assert off.at == parse_local('2026-12-12 10:00:45') + 90
+    now[0] += 300
+    req('POST', '/aiot/do-moi-truong', mau('2026-12-12 10:07:00', 6.0, 'ESP02'))
+    on = [e for e in sup.execute() if e.ma_node == 'ESP02']
+    assert [e.kind for e in on] == ['NODE_ONLINE'] and '6 phút 40 giây' in on[0].detail, on
+    assert req('GET', '/api/events?limit=abc')[0] == 400
 
     assert req('GET', '/api/khong-co')[0] == 404
     print('server check: OK')

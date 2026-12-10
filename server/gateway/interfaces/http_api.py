@@ -18,9 +18,9 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from ..application.use_cases import (GetDailySummary, GetHistory, IngestCommand, IngestMeasurement,
+from ..application.use_cases import (GetDailySummary, GetEvents, GetHistory, IngestCommand, IngestMeasurement,
                                      InvalidMeasurement, ListNodeStatus, Unauthorized, UnknownNode)
-from ..domain.models import DAY, MONTH, DaySummary, Heartbeat, HistoryBucket, NodeStatus, Step
+from ..domain.models import DAY, MONTH, DaySummary, Event, Heartbeat, HistoryBucket, NodeStatus, Step
 from ..infrastructure.time_format import day_start, format_local, parse_local
 
 MAX_BODY = 4096
@@ -32,6 +32,7 @@ class ApiUseCases:
     list_nodes: ListNodeStatus
     history: GetHistory
     daily: GetDailySummary
+    events: GetEvents
 
 
 def _num(v: object) -> float | None:
@@ -97,6 +98,7 @@ def node_to_json(s: NodeStatus) -> dict:
         'coApiKey': c.api_key != '',            # không bao giờ trả key ra ngoài
         'lastSeen': s.last_seen, 'online': s.online, 'giayImLang': s.silent_seconds,
         'vuotNguong': s.out_of_range, 'mkt': s.mkt, 'loiCamBien': s.sensor_fault,
+        'baoDong': s.alarm, 'cuaMo': s.door_open,
         'heartbeat': heartbeat_to_json(s.heartbeat),
         'dauTien': s.first_measured_at, 'cuoiCung': m.measured_at if m else None,
         'ngayDau': _day(s.first_measured_at), 'ngayCuoi': _day(m.measured_at if m else None),
@@ -126,6 +128,11 @@ def day_to_json(d: DaySummary) -> dict:
         'mkt': d.mkt, 'soVuot': d.out_of_range_count,
         'dayDuTrongKhung': d.span_completeness_pct, 'phuNgay': d.day_coverage_pct,
     }
+
+
+def event_to_json(e: Event) -> dict:
+    return {'id': e.id, 'maNode': e.ma_node, 'loai': e.kind, 'luc': e.at, 'thoiGian': format_local(e.at),
+            'chiTiet': e.detail}
 
 
 def make_handler(uc: ApiUseCases, dist_dir: Path | None):
@@ -167,6 +174,8 @@ def make_handler(uc: ApiUseCases, dist_dir: Path | None):
                 self._safe(lambda: self._history(parse_qs(url.query)))
             elif url.path == '/api/days':
                 self._safe(lambda: self._days(parse_qs(url.query)))
+            elif url.path == '/api/events':
+                self._safe(lambda: self._events(parse_qs(url.query)))
             elif url.path.startswith('/api/'):
                 self._error(404, 'Không tìm thấy')
             else:
@@ -227,6 +236,16 @@ def make_handler(uc: ApiUseCases, dist_dir: Path | None):
             res = uc.history.execute(one('maNode'), start, end, step)
             self._json(200, {'buoc': res.step, 'catBot': res.truncated,
                              'rows': [bucket_to_json(b, res.step) for b in res.buckets]})
+
+        def _events(self, q: dict[str, list[str]]) -> None:
+            one = lambda k: q[k][0] if k in q else None
+            try:
+                start = int(one('tu')) if one('tu') else None
+                end = int(one('den')) if one('den') else None
+                limit = int(one('limit') or 200)
+            except ValueError:
+                return self._error(400, 'Sai tham số tu/den/limit')
+            self._json(200, [event_to_json(e) for e in uc.events.execute(one('maNode'), start, end, limit)])
 
         def _days(self, q: dict[str, list[str]]) -> None:
             ma = q.get('maNode', [''])[0]

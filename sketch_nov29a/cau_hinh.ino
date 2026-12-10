@@ -12,6 +12,11 @@ void docCauHinh() {
   mayChuNtp = p.getString("ntp",  "");
   apiKey    = p.getString("key",  "");
   matKhauAP = p.getString("appass", AP_PASS);
+  nguongTMin = p.getFloat("tmin", 2);     // mặc định tủ lạnh dược phẩm 2-8 °C
+  nguongTMax = p.getFloat("tmax", 8);
+  nguongHMin = p.getFloat("hmin", 25);
+  nguongHMax = p.getFloat("hmax", 60);
+  tauGPhut   = p.getFloat("taug", 5);     // bài báo: 3-5 phút
   p.end();
   if (cheDoLuu == "" && wifiSsid != "") cheDoLuu = "api";   // bản cũ (trước khi có mục này) = API
   Serial.printf("Cau hinh: Luu=%s  WiFi=%s  URL=%s  Node=%s\n",
@@ -69,6 +74,10 @@ void trangCauHinh() {
   h += "<div id='kApi'><label>Địa chỉ API</label><input name='url' value=\"" + maHoaHtml(serverUrl) + "\">";
   h += "<div class='g'>Ví dụ: http://192.168.1.212:1100/aiot/do-moi-truong</div></div>";
   h += "<label>Mã node</label><input name='node' required maxlength='20' value=\"" + maHoaHtml(maNode) + "\">";
+  h += "<label>Ngưỡng nhiệt độ (°C)</label><div class='chon'><input name='tmin' type='number' step='0.1' required value='" + String(nguongTMin, 1) + "'><input name='tmax' type='number' step='0.1' required value='" + String(nguongTMax, 1) + "'></div>";
+  h += "<label>Ngưỡng độ ẩm (%)</label><div class='chon'><input name='hmin' type='number' step='1' required value='" + String(nguongHMin, 0) + "'><input name='hmax' type='number' step='1' required value='" + String(nguongHMax, 0) + "'></div>";
+  h += "<label>Thời gian ân hạn khi mở cửa (phút)</label><input name='taug' type='number' step='0.5' min='0.5' max='30' required value='" + String(tauGPhut, 1) + "'>";
+  h += "<div class='g'>Vượt ngưỡng do mở cửa thì chỉ cảnh báo vàng trong thời gian này; nếu cửa đã đóng mà không lạnh lại thì báo động ngay. Bài báo đề xuất 3-5 phút.</div>";
   h += "<label>Máy chủ NTP <span style='font-weight:normal;color:#777'>- tùy chọn</span></label>";
   h += "<input name='ntp' maxlength='63' placeholder='Để trống' value=\"" + maHoaHtml(mayChuNtp) + "\">";
   h += "<div class='g'>Để trống: chế độ API tự lấy giờ theo máy chủ (không cần Internet). Chỉ nhập khi mạng có máy chủ NTP, ví dụ IP gateway hoặc pool.ntp.org.</div>";
@@ -110,6 +119,8 @@ void luuCauHinh() {
   String luu = web.arg("luu"), ssid = web.arg("ssid"), pass = web.arg("pass");
   String url = web.arg("url"), node = web.arg("node"), ntp = web.arg("ntp");
   String key = web.arg("key"), appass = web.arg("appass");
+  float tmin = web.arg("tmin").toFloat(), tmax = web.arg("tmax").toFloat();
+  float hmin = web.arg("hmin").toFloat(), hmax = web.arg("hmax").toFloat(), taug = web.arg("taug").toFloat();
   ssid.trim(); url.trim(); node.trim(); ntp.trim(); key.trim();
   String loi = "";
   if (luu != "api" && luu != "sd") loi = "Chưa chọn phương thức lưu dữ liệu";
@@ -117,6 +128,9 @@ void luuCauHinh() {
   else if (luu == "api" && ssid == "") loi = "Gửi lên API thì phải có WiFi";
   else if (luu == "api" && !url.startsWith("http")) loi = "Địa chỉ API phải bắt đầu bằng http://";
   else if (appass != "" && appass.length() < 8) loi = "Mật khẩu WiFi cấu hình / cứu hộ phải từ 8 ký tự";
+  else if (!(tmin < tmax) || !(hmin < hmax)) loi = "Ngưỡng: giá trị 'từ' phải nhỏ hơn 'đến'";
+  else if (hmin < 0 || hmax > 100) loi = "Ngưỡng độ ẩm phải trong 0-100%";
+  else if (taug < 0.5 || taug > 30) loi = "Thời gian ân hạn phải từ 0.5 đến 30 phút";
   if (loi != "") {
     trangThongBao(loi + "<br><br><a href='/'>Quay lại</a>");
     return;
@@ -134,6 +148,9 @@ void luuCauHinh() {
   if (key == "-") p.putString("key", "");      // "-" = xoá key
   else if (key != "") p.putString("key", key);  // để trống = giữ key cũ
   if (appass != "") p.putString("appass", appass);
+  p.putFloat("tmin", tmin); p.putFloat("tmax", tmax);
+  p.putFloat("hmin", hmin); p.putFloat("hmax", hmax);
+  p.putFloat("taug", taug);
   p.end();
   Serial.println("Da luu cau hinh moi, khoi dong lai");
   trangThongBao("Đã lưu! Giờ thiết bị: " + gioThietBi() + "<br>Thiết bị đang khởi động lại...");

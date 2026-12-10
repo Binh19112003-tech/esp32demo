@@ -230,7 +230,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                     ) : node.buzzerActive ? (
                       <span className="flex items-center gap-1 font-bold text-red-600">
                         <BellRing className="h-3.5 w-3.5 animate-bounce" />
-                        {live ? 'VƯỢT NGƯỠNG' : 'CÒI ĐANG KÊU'}
+                        {live ? (node.alarmConfirmed ? 'BÁO ĐỘNG' : 'VƯỢT NGƯỠNG') : 'CÒI ĐANG KÊU'}
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 font-semibold text-emerald-700">

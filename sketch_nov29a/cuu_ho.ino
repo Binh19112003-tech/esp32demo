@@ -38,21 +38,23 @@ void tatCuuHo() {
 // Gọi liên tục trong loop
 void kiemTraCuuHo() {
   if (cheDoCauHinh || wifiSsid == "") return;   // đang cấu hình, hoặc không dùng WiFi (chế độ SD thuần)
+  // Cờ riêng cho "đang đếm" (không dùng mốc = 0 làm cờ: millis() có thể đúng bằng 0 / mẹo |1 gây tràn số)
   static unsigned long matTu = 0, coLaiTu = 0, lanThu = 0;
+  static bool dangMat = false, dangCoLai = false;
   bool coWifi = WiFi.status() == WL_CONNECTED;
 
   if (!cheDoCuuHo) {
-    if (coWifi) { matTu = 0; return; }
-    if (!matTu) matTu = millis() | 1;            // | 1: tránh trùng giá trị 0 = "chưa mất"
+    if (coWifi) { dangMat = false; return; }
+    if (!dangMat) { dangMat = true; matTu = millis(); }
     if (millis() - matTu >= CUU_HO_SAU) { batCuuHo(); lanThu = millis(); }
     return;
   }
 
   if (coWifi) {
-    if (!coLaiTu) coLaiTu = millis() | 1;
-    if (millis() - coLaiTu >= ON_DINH_TAT) { tatCuuHo(); coLaiTu = matTu = 0; }
+    if (!dangCoLai) { dangCoLai = true; coLaiTu = millis(); }
+    if (millis() - coLaiTu >= ON_DINH_TAT) { tatCuuHo(); dangCoLai = dangMat = false; }
   } else {
-    coLaiTu = 0;
+    dangCoLai = false;
     if (millis() - lanThu >= THU_LAI_WIFI) {
       lanThu = millis();
       WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());

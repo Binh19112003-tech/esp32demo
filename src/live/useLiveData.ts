@@ -18,6 +18,8 @@ export interface ApiNode {
   giayImLang: number | null;   // số giây từ lần nhận cuối
   vuotNguong: boolean;
   loiCamBien: boolean;         // Tầng 1a trên node: Td > T hoặc AH nhảy bất thường
+  baoDong: boolean;            // firmware đang báo động thật (Eq. 5)
+  cuaMo: boolean;              // firmware nhận biết cửa đang mở (dT/dt tăng vọt)
   heartbeat: ApiHeartbeat | null;
   mkt: number | null;          // MKT 24 h (°C)
   ngayDau: string | null;      // ngày (giờ VN) của bản ghi cũ nhất / mới nhất
@@ -34,6 +36,15 @@ export interface ApiHeartbeat {
   ip: string | null;
   camBien: string | null;
   luc: number;                 // giây Unix lúc server nhận
+}
+
+export interface ApiEvent {
+  id: number;
+  maNode: string;
+  loai: string;                // NODE_OFFLINE | NODE_ONLINE | BAO_DONG | HET_BAO_DONG | VUOT_NGUONG | ...
+  luc: number;
+  thoiGian: string;            // giờ VN do server định dạng
+  chiTiet: string;
 }
 
 export interface ApiRow {
@@ -116,7 +127,7 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
     flashQueue: [],
     directOnline: online,
     activeRoute: online ? 'direct' : 'offline',
-    buzzerActive: !!a?.vuotNguong,  // báo cáo GSP/dashboard đọc cờ này; M4 thay bằng báo động Eq. 5
+    buzzerActive: !!a?.vuotNguong || !!a?.baoDong,   // báo cáo GSP/dashboard đọc cờ này
     faultMode: 'none',
     physicsAlert: !!a?.loiCamBien,
     tonLive: a?.heartbeat?.ton ?? undefined,
@@ -124,12 +135,12 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
     heaterTestResult: 'idle',
     heaterDelta: 0,
     lastAckTime: a?.lastSeen != null ? a.lastSeen * 1000 : null,
-    doorOpen: false,
+    doorOpen: !!a?.cuaMo,
     doorOpenedSec: 0,
     powerOn: true,
     excursionSeconds: 0,
-    softWarning: !!a?.vuotNguong,   // M4 sẽ thay bằng báo động Eq. 5 do server/firmware quyết định
-    alarmConfirmed: false,
+    softWarning: !!a?.vuotNguong && !a?.baoDong,   // ngoài ngưỡng nhưng firmware chưa báo động (ân hạn τ_g)
+    alarmConfirmed: !!a?.baoDong,
     offlineSeconds: online ? 0 : imLang,
     softApActive: false,
     hbMissedSec: imLang,
@@ -141,6 +152,7 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
 export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
   const [apiNodes, setApiNodes] = useState<ApiNode[]>([]);
   const [rows, setRows] = useState<ApiRow[]>([]);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastOk, setLastOk] = useState<number | null>(null);
 
@@ -150,13 +162,15 @@ export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
     const hoi = async () => {
       try {
         const tu = Math.floor(Date.now() / 1000) - CUA_SO_GIAY;
-        const [n, r] = await Promise.all([
+        const [n, r, e] = await Promise.all([
           getJson<ApiNode[]>('/api/nodes'),
           getJson<ApiHistory>(`/api/records?buoc=1&tu=${tu}`),
+          getJson<ApiEvent[]>('/api/events?limit=30'),
         ]);
         if (dung) return;
         setApiNodes(n);
         setRows(r.rows);
+        setEvents(e);
         setError(null);
         setLastOk(Date.now());
       } catch (e) {
@@ -185,5 +199,5 @@ export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
     [rows, nodes]
   );
 
-  return { nodes, apiNodes, dbRecords, error, lastOk, online: lastOk !== null && error === null };
+  return { nodes, apiNodes, dbRecords, events, error, lastOk, online: lastOk !== null && error === null };
 }

@@ -51,6 +51,9 @@ String mayChuNtp;                                // rỗng = không dùng NTP (l
 String apiKey;                                   // gửi kèm header X-Api-Key; rỗng = không gửi
 String matKhauAP;                                // mật khẩu WiFi cấu hình / cứu hộ
 bool cheDoCuuHo = false;                         // đang phát WiFi cứu hộ vì mất WiFi > 30 s
+// Ngưỡng GSP + thời gian ân hạn khi mở cửa (bài báo Eq. 5), đặt ở trang cấu hình
+float nguongTMin, nguongTMax, nguongHMin, nguongHMax;
+float tauGPhut;                                  // τ_g (phút), bài báo đề xuất 3-5
 String cheDoLuu;                                 // "api" hoặc "sd"; rỗng = chưa cấu hình
 bool cheDoCauHinh = false;
 
@@ -112,6 +115,11 @@ DHT dht(DHT_PIN, DHT_TYPE);
 float nhietDo = NAN, doAm = NAN;
 float diemSuong = NAN, doAmTuyetDoi = NAN;  // Td (°C, Eq. 1) và AH (g/m³, Eq. 2) tính trên node
 bool loiCamBien = false;                    // Tầng 1a: số đo vi phạm bất biến vật lý (SENSOR_ANOMALY)
+// Kết quả đánh giá báo động (canh_bao.ino)
+bool cuaMoSuyRa = false;                    // nhiệt độ/độ ẩm tăng vọt -> coi như cửa tủ đang mở
+bool canhBaoMem = false;                    // ngoài ngưỡng nhưng còn trong thời gian ân hạn (chưa báo động)
+bool baoDong = false;                       // báo động thật theo Eq. 5
+unsigned long giayVuot = 0;                 // đã ngoài ngưỡng liên tục bao nhiêu giây
 String thongDiep = "Dang khoi dong...";   // message hiển thị ở LCD
 uint16_t mauThongDiep = VANG;
 String gioGui = "";
@@ -178,6 +186,7 @@ String tenAP() { return maNode + "-CauHinh"; }
 //  gui_api.ino   gửi API               the_sd.ino    ghi thẻ SD
 //  gio.ino       quản lý giờ           cau_hinh.ino  trang cấu hình + nút BOOT
 //  cuu_ho.ino    WiFi cứu hộ khi mất mạng (SoftAP)
+//  canh_bao.ino  báo động tại chỗ theo Eq. 5 (chống báo giả khi mở cửa)
 //  web.ino       web server: trang xem dữ liệu, các API JSON, tải CSV
 //  trang_du_lieu.h   giao diện trang xem dữ liệu (HTML + CSS + JS)
 // Arduino ghép các tab vào sau file này rồi mới biên dịch, nên mọi biến toàn cục,

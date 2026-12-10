@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterable, Protocol
 
-from ..domain.models import DayAggregate, Heartbeat, HistoryBucket, Measurement, NodeConfig
+from ..domain.models import DayAggregate, Event, Heartbeat, HistoryBucket, Measurement, NodeConfig
 
 
 class MeasurementRepository(Protocol):
@@ -39,4 +39,19 @@ class MeasurementRepository(Protocol):
         ...
 
     def heartbeats(self) -> dict[str, Heartbeat]:
+        ...
+
+    def previous(self, ma_node: str, measured_at: int) -> Measurement | None:
+        """Bản ghi ngay trước measured_at (theo giờ đo) của node."""
+        ...
+
+    def add_events(self, events: Iterable[Event]) -> None:
+        ...
+
+    def last_event(self, ma_node: str, kinds: tuple[str, ...]) -> Event | None:
+        """Sự kiện mới nhất của node thuộc các loại cho trước."""
+        ...
+
+    def events(self, ma_node: str | None, start: int | None, end: int | None, limit: int) -> list[Event]:
+        """Nhật ký sự kiện, mới nhất trước."""
         ...

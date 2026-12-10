@@ -297,7 +297,9 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                             cls: 'bg-rose-50 text-rose-700 border-rose-200',
                           };
 
-                  const healthBadge = n.physicsAlert
+                  const healthBadge = live && n.alarmConfirmed
+                    ? { label: 'BÁO ĐỘNG', cls: 'bg-red-600 font-bold text-white' }   // firmware báo động (Eq. 5)
+                    : n.physicsAlert
                     ? { label: 'Lỗi vật lý', cls: 'bg-rose-100 text-rose-800' }
                     : n.faultMode === 'heater_stuck'
                       ? { label: 'Kẹt Heater', cls: 'bg-rose-100 text-rose-800' }

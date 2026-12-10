@@ -14,6 +14,7 @@ void doVaXuLy() {
     Serial.println(thongDiep);
     return;
   }
+  danhGiaBaoDong(nhietDo, doAm, millis());          // Eq. 5: báo động tại chỗ, kể cả khi mất mạng / chưa có giờ
   int16_t t100 = lroundf(nhietDo * 100);
   uint16_t h100 = lroundf(doAm * 100);
 
@@ -38,6 +39,8 @@ void doVaXuLy() {
     b.co |= CO_LOI_CAM_BIEN;
     thongDiep = "Nghi LOI CAM BIEN (Td>T hoac AH nhay)"; mauThongDiep = DO;
   }
+  if (cuaMoSuyRa) b.co |= CO_CUA_MO;
+  if (baoDong) b.co |= CO_BAO_DONG;
 
   // Ghi flash TRƯỚC; guiBu() trong loop gửi ngay và chỉ xoá khỏi flash khi có ACK
   if (ghiVaoFlash(b)) {

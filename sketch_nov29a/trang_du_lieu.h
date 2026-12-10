@@ -11,6 +11,7 @@ const char TRANG_DU_LIEU[] PROGMEM = R"html(<!DOCTYPE html>
 <style>
 :root{--nd:#e8590c;--da:#1c7ed6;--nen:#f1f3f5;--chu:#212529;--mo:#868e96;--vien:#dee2e6}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font-family:system-ui,"Segoe UI",Arial,sans-serif;background:var(--nen);color:var(--chu)}
 header{background:#1f3a5f;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
 header h1{font-size:18px;margin:0}
@@ -87,6 +88,11 @@ async function capNhat() {
       + ' · ' + (d.cheDo == 'sd' ? 'Lưu thẻ SD' : 'Gửi API') + (d.ton ? ' · Chờ gửi: ' + d.ton : '')
       + (d.td != null ? ' · Td ' + d.td.toFixed(1) + '°C · AH ' + d.ah.toFixed(1) + ' g/m³' : '')
       + (d.loiCamBien ? ' · ⚠ NGHI LỖI CẢM BIẾN' : '') + (d.cuuHo ? ' · WiFi CỨU HỘ (mất mạng bệnh viện)' : '');
+    // Báo động Eq. 5: tô màu thanh tiêu đề giống màn hình thiết bị
+    document.querySelector('header').style.background = d.baoDong ? '#c92a2a' : d.canhBao ? '#e67700' : '#1f3a5f';
+    if (d.baoDong) $('tt').textContent = '🚨 BÁO ĐỘNG ' + d.vuot + ' · ' + $('tt').textContent;
+    else if (d.canhBao) $('tt').textContent = '⚠ Vượt ngưỡng ' + d.vuot + (d.cuaMo ? ' (có thể do mở cửa)' : '')
+      + ' · chờ ' + d.giayVuot + '/' + Math.round(d.tauG * 60) + ' s · ' + $('tt').textContent;
     coLichSu = d.coSD && !!d.homNay;
     $('tabs').hidden = !coLichSu;
     // Chế độ API / cứu hộ: không có thẻ SD -> xem các bản ghi gần nhất còn trên flash

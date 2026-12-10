@@ -10,12 +10,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import threading
 import time
+import traceback
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from gateway.application.use_cases import (GetDailySummary, GetHistory, ImportMeasurements, IngestMeasurement,
-                                          ListNodeStatus)
+from gateway.application.use_cases import (GetDailySummary, GetEvents, GetHistory, ImportMeasurements,
+                                          IngestMeasurement, ListNodeStatus, SuperviseNodes)
 from gateway.infrastructure.csv_source import read_measurements
 from gateway.infrastructure.node_config import load_nodes
 from gateway.infrastructure.sqlite_repository import SqliteMeasurementRepository
@@ -43,7 +45,19 @@ def _repo():
 def serve() -> None:
     nodes, repo, clock = _nodes(), _repo(), time.time
     uc = ApiUseCases(IngestMeasurement(repo, nodes, clock), ListNodeStatus(repo, nodes, clock),
-                     GetHistory(repo, clock), GetDailySummary(repo, nodes))
+                     GetHistory(repo, clock), GetDailySummary(repo, nodes), GetEvents(repo))
+    giam_sat = SuperviseNodes(repo, nodes, clock)
+
+    def vong_giam_sat() -> None:   # NODE_OFFLINE/ONLINE vẫn được ghi kể cả khi không ai mở web
+        while True:
+            try:
+                for e in giam_sat.execute():
+                    print(f'[{e.kind}] {e.ma_node}: {e.detail}')
+            except Exception:
+                traceback.print_exc()
+            time.sleep(10)
+
+    threading.Thread(target=vong_giam_sat, daemon=True).start()
     dist = (ROOT.parent / 'dist').resolve()
     port = int(os.environ.get('PORT', 1100))
     httpd = ThreadingHTTPServer(('0.0.0.0', port), make_handler(uc, dist if dist.is_dir() else None))
