@@ -8,3 +8,6 @@ dist-ssr
 server/nodes.json
 server/*.db*
 __pycache__/
+# Test firmware trên máy tính
+tests/firmware/hang_doi_test
+tests/firmware/hang_doi_test.exe

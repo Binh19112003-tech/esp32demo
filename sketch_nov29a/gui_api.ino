@@ -12,8 +12,8 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
 
   JsonDocument gui;
   gui["maNode"]   = maNode;
-  gui["nhietDo"]  = serialized(String(b.t10 / 10.0, 1));
-  gui["doAm"]     = serialized(String(b.h10 / 10.0, 1));
+  gui["nhietDo"]  = serialized(String(b.t100 / 100.0, 2));
+  gui["doAm"]     = serialized(String(b.h100 / 100.0, 2));
   gui["thoiGian"] = thoiGian;
   String body;
   serializeJson(gui, body);
@@ -22,8 +22,11 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
   http.setTimeout(5000);
   http.begin(serverUrl);
   http.addHeader("Content-Type", "application/json");
+  const char* layHeader[] = {"Date"};
+  http.collectHeaders(layHeader, 1);
   int code = http.POST(body);
   String tl = code > 0 ? http.getString() : "";
+  if (code > 0) capNhatGioTuMayChu(http.header("Date"));
   http.end();
   Serial.printf("Gui %s -> HTTP %d: %s\n", body.c_str(), code, tl.c_str());
 
@@ -49,4 +52,15 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
   // 400/422 = máy chủ chê dữ liệu -> gửi lại cũng vô ích, bỏ qua bản ghi này.
   // Các lỗi khác (404, 405, 500, 503...) thường do máy chủ/cấu hình -> giữ lại, gửi lại sau.
   return (code == 400 || code == 422) ? BI_TU_CHOI : GUI_LOI;
+}
+
+// Chưa có giờ: hỏi máy chủ API bằng 1 GET bất kỳ, chỉ cần header "Date" (mọi mã HTTP đều có)
+void hoiGioMayChu() {
+  HTTPClient http;
+  http.setTimeout(3000);
+  if (!http.begin(serverUrl)) return;
+  const char* layHeader[] = {"Date"};
+  http.collectHeaders(layHeader, 1);
+  if (http.GET() > 0) capNhatGioTuMayChu(http.header("Date"));
+  http.end();
 }

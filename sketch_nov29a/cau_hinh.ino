@@ -9,6 +9,7 @@ void docCauHinh() {
   serverUrl = p.getString("url",  MAC_DINH_URL);
   maNode    = p.getString("node", MAC_DINH_NODE);
   cheDoLuu  = p.getString("luu",  "");
+  mayChuNtp = p.getString("ntp",  "");
   p.end();
   if (cheDoLuu == "" && wifiSsid != "") cheDoLuu = "api";   // bản cũ (trước khi có mục này) = API
   Serial.printf("Cau hinh: Luu=%s  WiFi=%s  URL=%s  Node=%s\n",
@@ -66,6 +67,9 @@ void trangCauHinh() {
   h += "<div id='kApi'><label>Địa chỉ API</label><input name='url' value=\"" + maHoaHtml(serverUrl) + "\">";
   h += "<div class='g'>Ví dụ: http://192.168.1.212:1100/aiot/do-moi-truong</div></div>";
   h += "<label>Mã node</label><input name='node' required maxlength='20' value=\"" + maHoaHtml(maNode) + "\">";
+  h += "<label>Máy chủ NTP <span style='font-weight:normal;color:#777'>- tùy chọn</span></label>";
+  h += "<input name='ntp' maxlength='63' placeholder='Để trống' value=\"" + maHoaHtml(mayChuNtp) + "\">";
+  h += "<div class='g'>Để trống: chế độ API tự lấy giờ theo máy chủ (không cần Internet). Chỉ nhập khi mạng có máy chủ NTP, ví dụ IP gateway hoặc pool.ntp.org.</div>";
 
   // Giờ: lấy theo điện thoại/máy tính đang mở trang
   h += "<div class='gio'>Giờ thiết bị: <b>" + gioThietBi() + "</b><br>Giờ trên máy bạn: <b id='gm'></b><br>";
@@ -98,8 +102,8 @@ void datGioTuTrinhDuyet() {
 
 void luuCauHinh() {
   String luu = web.arg("luu"), ssid = web.arg("ssid"), pass = web.arg("pass");
-  String url = web.arg("url"), node = web.arg("node");
-  ssid.trim(); url.trim(); node.trim();
+  String url = web.arg("url"), node = web.arg("node"), ntp = web.arg("ntp");
+  ssid.trim(); url.trim(); node.trim(); ntp.trim();
   String loi = "";
   if (luu != "api" && luu != "sd") loi = "Chưa chọn phương thức lưu dữ liệu";
   else if (node == "") loi = "Thiếu mã node";
@@ -118,6 +122,7 @@ void luuCauHinh() {
   if (pass != "") p.putString("pass", pass);   // để trống = giữ mật khẩu cũ
   if (url != "") p.putString("url", url);
   p.putString("node", node);
+  p.putString("ntp", ntp);
   p.end();
   Serial.println("Da luu cau hinh moi, khoi dong lai");
   trangThongBao("Đã lưu! Giờ thiết bị: " + gioThietBi() + "<br>Thiết bị đang khởi động lại...");

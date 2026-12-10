@@ -37,7 +37,7 @@ KetQua ghiSD(const BanGhi& b, bool hienMessage) {
     return GUI_LOI;
   }
   if (fileMoi) f.print("thoiGian,nhietDo,doAm\r\n");
-  f.printf("%s,%.1f,%.1f\r\n", thoiGian, b.t10 / 10.0, b.h10 / 10.0);
+  f.printf("%s,%.2f,%.2f\r\n", thoiGian, b.t100 / 100.0, b.h100 / 100.0);
   f.close();
 
   // Ghi bù vào ngày cũ -> file tổng hợp của ngày đó không còn đúng, xoá để tạo lại khi xem

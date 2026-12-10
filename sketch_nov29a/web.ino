@@ -40,6 +40,7 @@ void apiHienTai() {
     d["sdDung"] = (double)SD.usedBytes();
   }
   d["ton"]    = soTon() + soChoGio;
+  d["ghiDe"]  = soGhiDe;                 // bản ghi chưa gửi đã mất vì flash đầy
   d["luc"]    = gioGui;
   d["thongDiep"] = thongDiep;
   String s;

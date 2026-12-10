@@ -2,15 +2,17 @@
 // Mỗi 10 giây đo 1 lần, rồi tuỳ phương thức chọn ở trang cấu hình:
 //   - API    : gửi POST lên máy chủ, hiển thị message máy chủ trả về lên LCD
 //   - Thẻ SD : ghi vào /data/YYYY-MM-DD.csv trên thẻ (mở được bằng Excel)
-// Giờ của thiết bị được đặt theo giờ điện thoại/máy tính mỗi lần lưu cấu hình,
-// và tự đồng bộ qua Internet (NTP) nếu mạng có Internet.
+// Giờ của thiết bị (không cần Internet):
+//  - Chế độ API: tự lấy theo header "Date" trong phản hồi của máy chủ (gateway trong LAN)
+//  - Mỗi lần lưu cấu hình: đặt theo giờ điện thoại/máy tính đang mở trang
+//  - Tuỳ chọn: máy chủ NTP nhập ở trang cấu hình (để trống = không dùng)
 //
-// Lưu trữ khi chưa ghi/gửi được (mất mạng, lỗi thẻ SD):
-//  - RAM     : giá trị đo hiện tại; bản ghi đo lúc chưa có giờ (chờ đồng bộ NTP)
-//  - LittleFS: file /queue.bin chứa các bản ghi chưa gửi được (8 byte/bản ghi, mất điện không mất)
-//  - NVS     : "daGui" = số bản ghi trong file đã gửi thành công (mất điện gửi tiếp đúng chỗ)
-// Có mạng + không tồn đọng -> gửi thẳng, không ghi flash (đỡ mòn flash).
-// Mất mạng hoặc còn tồn đọng -> ghi vào cuối file, gửi bù dần khi có mạng lại.
+// Store-and-Forward (bài báo III.B) - ghi flash TRƯỚC, chỉ xoá khi máy chủ trả ACK (HTTP 201):
+//  - RAM     : giá trị đo hiện tại; bản ghi đo lúc chưa có giờ (chờ có giờ)
+//  - LittleFS: hàng đợi vòng /q/<đoạn>.bin, mỗi bản ghi 12 byte (có CRC-8), mất điện không mất
+//  - NVS     : "dau" = bản ghi cũ nhất chưa gửi, "ghiDe" = số bản ghi bị ghi đè khi flash đầy
+// Mọi lần đo đều ghi vào cuối hàng đợi; guiBu() gửi từ đầu hàng đợi, có ACK mới tiến con trỏ.
+// Flash đầy -> xoá đoạn cũ nhất (mất dữ liệu cũ nhất, có đếm) thay vì ngừng ghi dữ liệu mới.
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <time.h>
@@ -44,6 +46,7 @@ const char* AP_PASS = "12345678";        // tối thiểu 8 ký tự
 #define NUT_BOOT 0                       // nút BOOT trên board (GPIO 0)
 
 String wifiSsid, wifiPass, serverUrl, maNode;   // đọc từ NVS lúc khởi động
+String mayChuNtp;                                // rỗng = không dùng NTP (lấy giờ theo máy chủ API)
 String cheDoLuu;                                 // "api" hoặc "sd"; rỗng = chưa cấu hình
 bool cheDoCauHinh = false;
 
@@ -110,22 +113,35 @@ String qrDaVe = "";                       // địa chỉ mã QR trang web đang
 unsigned long lanCuoi = 0;
 bool lanDau = true;
 
-// ====== Bản ghi lưu flash: 8 byte ======
+// ====== Bản ghi lưu flash: 12 byte (bài báo III.B, Hình 3) ======
 struct __attribute__((packed)) BanGhi {
   uint32_t thoiGian;   // Unix time (giây)
-  int16_t  t10;        // nhiệt độ x10 (28.5 -> 285)
-  uint16_t h10;        // độ ẩm x10   (65.0 -> 650)
+  int16_t  t100;       // nhiệt độ x100 (6.10 -> 610)
+  uint16_t h100;       // độ ẩm x100   (32.50 -> 3250)
+  uint8_t  node;       // số node (ESP01 -> 1), để file flash tự mô tả
+  uint8_t  co;         // cờ trạng thái (bit), xem CO_... bên dưới
+  uint8_t  duTru;      // dự trữ = 0
+  uint8_t  crc;        // CRC-8 của 11 byte đầu (phát hiện bản ghi hỏng)
 };
+static_assert(sizeof(BanGhi) == 12, "BanGhi phai dung 12 byte");
+const uint8_t CO_GIO_DIEU_CHINH = 0x80;   // giờ đo bị đẩy +1 s vì đồng hồ vừa chỉnh lùi (tránh trùng giờ)
+// Các bit còn lại dành cho M3-M4: cửa mở, báo động, đang bật sưởi, lỗi cảm biến
 
-const char* FILE_HANG_DOI = "/queue.bin";
-const size_t DE_TRONG_FLASH = 16 * 1024;  // chừa lại 16KB, flash gần đầy thì ngừng ghi
+// Hàng đợi vòng: các đoạn /q/<số đoạn>.bin, mỗi đoạn tối đa BG_MOI_DOAN bản ghi.
+// Chỉ ghi nối thêm vì LittleFS ghi đè giữa file phải chép lại cả phần sau (chậm + mòn flash).
+// Chỉ số bản ghi là số tuyệt đối tăng dần: đoạn = chỉ số / BG_MOI_DOAN.
+const char* THU_MUC_HANG_DOI = "/q";
+const uint32_t BG_MOI_DOAN = 2048;        // 2048 x 12 B = 24 KB mỗi đoạn
+const size_t DE_TRONG_FLASH = 32 * 1024;  // chừa cho metadata LittleFS
 Preferences prefs;
-uint32_t tongTrongFile = 0;               // số bản ghi đang có trong file
-uint32_t daGui = 0;                       // số bản ghi đầu file đã gửi xong (lưu NVS)
+uint32_t dau = 0;                         // bản ghi cũ nhất chưa gửi (lưu NVS, lưu thưa)
+uint32_t cuoi = 0;                        // vị trí ghi tiếp theo (tính lại từ file lúc khởi động)
+uint32_t soGhiDe = 0;                     // số bản ghi chưa gửi bị xoá vì flash đầy (lưu NVS)
+uint8_t soNode = 0;
 bool coFlash = false;
 
 // Bản ghi đo lúc chưa có giờ: giữ trong RAM theo millis(), có giờ thì đổi sang giờ thật
-struct ChoGio { uint32_t up; int16_t t10; uint16_t h10; };
+struct ChoGio { uint32_t up; int16_t t100; uint16_t h100; };
 const int CHO_GIO_MAX = 360;              // 1 giờ
 ChoGio choGio[CHO_GIO_MAX];
 int soChoGio = 0;
@@ -142,7 +158,7 @@ struct Nhom {
 
 // Lưu ý: Arduino tự sinh khai báo hàm ngay trước hàm đầu tiên trong file,
 // nên mọi struct/enum phải khai báo TRƯỚC hàm đầu tiên này.
-uint32_t soTon() { return tongTrongFile - daGui; }
+uint32_t soTon() { return cuoi - dau; }
 bool laSD() { return cheDoLuu == "sd"; }
 String tenAP() { return maNode + "-CauHinh"; }
 
@@ -181,6 +197,7 @@ void setup() {
   maGioHopLe = 0;
 
   docCauHinh();
+  soNode = soCuaNode();       // "ESP01" -> 1, ghi vào từng bản ghi flash
   khoiDongFlash();
   if (laSD()) khoiDongSD();
 
@@ -213,11 +230,17 @@ void loop() {
     }
   }
 
-  // Có WiFi rồi mới xin giờ từ Internet (NTP) - chỉ làm 1 lần, sau đó tự đồng bộ định kỳ
+  // NTP chỉ khi người dùng nhập máy chủ NTP (mạng bệnh viện thường không ra Internet)
   static bool daCauHinhGio = false;
-  if (!daCauHinhGio && WiFi.status() == WL_CONNECTED) {
-    configTzTime("ICT-7", "pool.ntp.org", "time.google.com");
+  if (!daCauHinhGio && mayChuNtp != "" && WiFi.status() == WL_CONNECTED) {
+    configTzTime("ICT-7", mayChuNtp.c_str());
     daCauHinhGio = true;
+  }
+  // Chưa có giờ + chế độ API -> hỏi giờ máy chủ (header Date) 15 s/lần cho tới khi có
+  static unsigned long lanHoiGio = 0;
+  if (!coGio() && !laSD() && WiFi.status() == WL_CONNECTED && millis() - lanHoiGio >= 15000) {
+    lanHoiGio = millis();
+    hoiGioMayChu();
   }
 
   // Chế độ SD mà thẻ lỗi / bị rút -> 30 giây thử mở lại 1 lần

@@ -1,4 +1,4 @@
-// Luồng chính mỗi 10 giây: đo -> gửi API / ghi thẻ SD, lỗi thì tạm lưu flash
+// Luồng chính mỗi 10 giây: đo -> ghi flash -> guiBu() gửi API / ghi thẻ SD, có ACK mới xoá khỏi flash
 
 // ---------------- Chọn nơi lưu theo phương thức ----------------
 bool kenhSanSang() { return laSD() ? coSD : WiFi.status() == WL_CONNECTED; }
@@ -7,36 +7,46 @@ KetQua xuLyMot(const BanGhi& b, bool hienMessage) {
   return laSD() ? ghiSD(b, hienMessage) : guiMot(b, hienMessage);
 }
 
-// ---------------- Mỗi 10 giây: đo + gửi/ghi hoặc tạm lưu flash ----------------
+// ---------------- Mỗi 10 giây: đo + ghi vào hàng đợi flash ----------------
 void doVaXuLy() {
   if (!docCamBien()) {
     thongDiep = "Khong doc duoc DHT11"; mauThongDiep = DO;
     Serial.println(thongDiep);
     return;
   }
-  int16_t t10 = lroundf(nhietDo * 10);
-  uint16_t h10 = lroundf(doAm * 10);
+  int16_t t100 = lroundf(nhietDo * 100);
+  uint16_t h100 = lroundf(doAm * 100);
 
   // Chưa có giờ -> giữ tạm trong RAM, khi có giờ sẽ tính lại giờ đo
   if (!coGio()) {
-    if (soChoGio < CHO_GIO_MAX) choGio[soChoGio++] = {(uint32_t)millis(), t10, h10};
+    if (soChoGio < CHO_GIO_MAX) choGio[soChoGio++] = {(uint32_t)millis(), t100, h100};
     thongDiep = "Chua co gio! Giu BOOT 3s de cai gio. Tam giu " + String(soChoGio) + " ban ghi";
     mauThongDiep = VANG;
     return;
   }
 
-  BanGhi b = {(uint32_t)time(nullptr), t10, h10};
+  // Giờ đo phải tăng dần: đồng hồ vừa bị chỉnh lùi (theo máy chủ) thì đẩy lên 1 s và đánh dấu,
+  // vì máy chủ chống trùng theo (maNode, thoiGian) -> trùng giờ sẽ bị coi là bản ghi cũ và mất.
+  static uint32_t gioTruoc = 0;
+  BanGhi b = {(uint32_t)time(nullptr), t100, h100};   // node, cờ, CRC do ghiVaoFlash() điền
+  if (b.thoiGian <= gioTruoc) {
+    b.thoiGian = gioTruoc + 1;
+    b.co |= CO_GIO_DIEU_CHINH;
+  }
+  gioTruoc = b.thoiGian;
 
-  // Không tồn đọng + kênh sẵn sàng -> gửi/ghi thẳng, không qua flash
-  if (soTon() == 0 && soChoGio == 0 && kenhSanSang()) {
-    if (xuLyMot(b, true) != GUI_LOI) return;
-  } else if (!kenhSanSang()) {
-    thongDiep = laSD() ? "LOI the SD - tam luu vao flash" : "Mat WiFi - da luu vao flash";
-    mauThongDiep = laSD() ? DO : VANG;
+  // Ghi flash TRƯỚC; guiBu() trong loop gửi ngay và chỉ xoá khỏi flash khi có ACK
+  if (ghiVaoFlash(b)) {
+    if (!kenhSanSang()) {
+      thongDiep = laSD() ? "LOI the SD - tam luu vao flash" : "Mat WiFi - da luu vao flash";
+      mauThongDiep = laSD() ? DO : VANG;
+    }
+    return;
   }
 
-  // Lỗi / mất kênh / còn tồn đọng -> ghi vào cuối hàng đợi flash (giữ đúng thứ tự)
-  if (!ghiVaoFlash(b)) {
-    thongDiep = "LOI: flash day hoac hong, mat ban ghi!"; mauThongDiep = DO;
+  // Flash hỏng/không ghi được -> cố gửi/ghi thẳng để không mất bản ghi
+  if (!kenhSanSang() || xuLyMot(b, true) == GUI_LOI) {
+    thongDiep = "LOI: flash hong + mat ket noi, mat ban ghi!"; mauThongDiep = DO;
+    Serial.println(thongDiep);
   }
 }
