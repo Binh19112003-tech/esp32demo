@@ -21,6 +21,7 @@ import {
   SystemLog,
 } from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
+import { AiCapaPanel } from './AiCapaPanel';
 import { HisMonitorView } from './HisMonitorView';
 
 interface DashboardModalProps {
@@ -50,7 +51,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   onRecordAudit,
   crossCheckAlert,
 }) => {
-  const [viewMode, setViewMode] = useState<'his' | 'gsp'>('his');
+  const [viewMode, setViewMode] = useState<'his' | 'gsp' | 'ai'>('his');
   const [rightTab, setRightTab] = useState<'api' | 'serial' | 'audit'>('api');
   if (!open) return null;
 
@@ -86,6 +87,14 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                 }`}
               >
                 GSP, API & Audit Trail
+              </button>
+              <button
+                onClick={() => setViewMode('ai')}
+                className={`rounded-md px-3 py-1 text-xs font-bold transition ${
+                  viewMode === 'ai' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Gemini AI (CAPA)
               </button>
             </div>
           </div>
@@ -125,6 +134,15 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
           <div className="flex-1 overflow-hidden">
             <HisMonitorView nodes={nodes} dbRecords={dbRecords} />
           </div>
+        ) : viewMode === 'ai' ? (
+          <AiCapaPanel
+            nodes={nodes}
+            piOnline={piOnline}
+            dbRecords={dbRecords}
+            logs={logs}
+            crossCheckAlert={crossCheckAlert}
+            onRecordAudit={onRecordAudit}
+          />
         ) : (
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
           {crossCheckAlert && (
