@@ -24,6 +24,7 @@
 #include <ArduinoJson.h>   // Thư viện: "ArduinoJson" (Benoit Blanchon), bản 7.x
 #include <WebServer.h>
 #include <DNSServer.h>
+#include <ESPmDNS.h>         // có sẵn trong core ESP32: vào http://esp01.local thay vì nhớ IP
 #include <qrcode.h>        // có sẵn trong core ESP32, dùng vẽ mã QR
 #include <SD.h>
 #include <sys/time.h>
@@ -41,12 +42,15 @@ const char* MAC_DINH_URL  = "http://192.168.1.212:1100/aiot/do-moi-truong";
 const char* MAC_DINH_NODE = "ESP01";
 const unsigned long CHU_KY = 10000;      // 10 giây đo + gửi 1 lần
 
-// WiFi do ESP32 tự phát khi ở chế độ cấu hình
-const char* AP_PASS = "12345678";        // tối thiểu 8 ký tự
+// WiFi do ESP32 tự phát (chế độ cấu hình + chế độ cứu hộ). Mật khẩu đổi được ở trang cấu hình.
+const char* AP_PASS = "12345678";        // mặc định khi chưa đặt, tối thiểu 8 ký tự
 #define NUT_BOOT 0                       // nút BOOT trên board (GPIO 0)
 
 String wifiSsid, wifiPass, serverUrl, maNode;   // đọc từ NVS lúc khởi động
 String mayChuNtp;                                // rỗng = không dùng NTP (lấy giờ theo máy chủ API)
+String apiKey;                                   // gửi kèm header X-Api-Key; rỗng = không gửi
+String matKhauAP;                                // mật khẩu WiFi cấu hình / cứu hộ
+bool cheDoCuuHo = false;                         // đang phát WiFi cứu hộ vì mất WiFi > 30 s
 String cheDoLuu;                                 // "api" hoặc "sd"; rỗng = chưa cấu hình
 bool cheDoCauHinh = false;
 
@@ -106,6 +110,8 @@ DHT dht(DHT_PIN, DHT_TYPE);
 #define VANG       0xFFE0
 
 float nhietDo = NAN, doAm = NAN;
+float diemSuong = NAN, doAmTuyetDoi = NAN;  // Td (°C, Eq. 1) và AH (g/m³, Eq. 2) tính trên node
+bool loiCamBien = false;                    // Tầng 1a: số đo vi phạm bất biến vật lý (SENSOR_ANOMALY)
 String thongDiep = "Dang khoi dong...";   // message hiển thị ở LCD
 uint16_t mauThongDiep = VANG;
 String gioGui = "";
@@ -124,8 +130,12 @@ struct __attribute__((packed)) BanGhi {
   uint8_t  crc;        // CRC-8 của 11 byte đầu (phát hiện bản ghi hỏng)
 };
 static_assert(sizeof(BanGhi) == 12, "BanGhi phai dung 12 byte");
+// Cờ trạng thái trong bản ghi (khớp server/gateway/domain/models.py)
+const uint8_t CO_CUA_MO         = 0x01;   // (M4) cửa tủ đang mở
+const uint8_t CO_BAO_DONG       = 0x02;   // (M4) đang báo động thật (Eq. 5)
+const uint8_t CO_DANG_SUOI      = 0x04;   // (M4, SHT31) đang bật sưởi tự kiểm tra
+const uint8_t CO_LOI_CAM_BIEN   = 0x08;   // Tầng 1a: Td > T hoặc AH nhảy bất thường
 const uint8_t CO_GIO_DIEU_CHINH = 0x80;   // giờ đo bị đẩy +1 s vì đồng hồ vừa chỉnh lùi (tránh trùng giờ)
-// Các bit còn lại dành cho M3-M4: cửa mở, báo động, đang bật sưởi, lỗi cảm biến
 
 // Hàng đợi vòng: các đoạn /q/<số đoạn>.bin, mỗi đoạn tối đa BG_MOI_DOAN bản ghi.
 // Chỉ ghi nối thêm vì LittleFS ghi đè giữa file phải chép lại cả phần sau (chậm + mòn flash).
@@ -167,6 +177,7 @@ String tenAP() { return maNode + "-CauHinh"; }
 //  xu_ly.ino     luồng đo -> lưu       hang_doi.ino  hàng đợi flash + gửi bù
 //  gui_api.ino   gửi API               the_sd.ino    ghi thẻ SD
 //  gio.ino       quản lý giờ           cau_hinh.ino  trang cấu hình + nút BOOT
+//  cuu_ho.ino    WiFi cứu hộ khi mất mạng (SoftAP)
 //  web.ino       web server: trang xem dữ liệu, các API JSON, tải CSV
 //  trang_du_lieu.h   giao diện trang xem dữ liệu (HTML + CSS + JS)
 // Arduino ghép các tab vào sau file này rồi mới biên dịch, nên mọi biến toàn cục,
@@ -219,8 +230,9 @@ void setup() {
 void loop() {
   kiemTraNutBoot();
   web.handleClient();
+  kiemTraCuuHo();
+  if (cheDoCauHinh || cheDoCuuHo) dns.processNextRequest();
   if (cheDoCauHinh) {
-    dns.processNextRequest();
     // Sai WiFi nhà thì ngừng thử kết nối lại, vì việc dò WiFi liên tục làm WiFi cấu hình chập chờn
     static bool daDungThu = false;
     if (!daDungThu && WiFi.status() != WL_CONNECTED && millis() > 20000) {
@@ -228,6 +240,15 @@ void loop() {
       WiFi.disconnect();
       daDungThu = true;
     }
+  }
+
+  // mDNS: vào trang thiết bị bằng http://esp01.local (tên = mã node viết thường)
+  static bool daMdns = false;
+  if (!daMdns && WiFi.status() == WL_CONNECTED) {
+    String ten = maNode;
+    ten.toLowerCase();
+    daMdns = MDNS.begin(ten.c_str());
+    if (daMdns) MDNS.addService("http", "tcp", 80);
   }
 
   // NTP chỉ khi người dùng nhập máy chủ NTP (mạng bệnh viện thường không ra Internet)

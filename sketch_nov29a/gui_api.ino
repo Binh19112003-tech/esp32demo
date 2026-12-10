@@ -15,6 +15,19 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
   gui["nhietDo"]  = serialized(String(b.t100 / 100.0, 2));
   gui["doAm"]     = serialized(String(b.h100 / 100.0, 2));
   gui["thoiGian"] = thoiGian;
+  // Tầng 1a tính trên node (Eq. 1-2) + cờ trạng thái của bản ghi
+  float t = b.t100 / 100.0, h = b.h100 / 100.0;
+  gui["td"] = serialized(String(tinhDiemSuong(t, h), 2));
+  gui["ah"] = serialized(String(tinhDoAmTuyetDoi(t, h), 2));
+  gui["co"] = b.co;
+  // Heartbeat (bài báo III.C) gắn kèm mọi gói: server biết node còn sống + tình trạng thiết bị
+  gui["uptime"]  = millis() / 1000;
+  gui["rssi"]    = WiFi.RSSI();
+  gui["heap"]    = ESP.getFreeHeap();
+  gui["ton"]     = soTon();
+  gui["ghiDe"]   = soGhiDe;
+  gui["ip"]      = WiFi.localIP().toString();
+  gui["camBien"] = "DHT11";
   String body;
   serializeJson(gui, body);
 
@@ -22,6 +35,7 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
   http.setTimeout(5000);
   http.begin(serverUrl);
   http.addHeader("Content-Type", "application/json");
+  if (apiKey != "") http.addHeader("X-Api-Key", apiKey);   // server kiểm tra key theo từng node
   const char* layHeader[] = {"Date"};
   http.collectHeaders(layHeader, 1);
   int code = http.POST(body);

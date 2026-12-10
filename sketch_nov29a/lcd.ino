@@ -87,9 +87,9 @@ void veManHinhCauHinh() {
 
   // Cột trái: (1) WiFi
   inGiua("1 Vao WiFi", 0, 160, 42, 2, XANH_NGOC);
-  veMaQR("WIFI:T:WPA;S:" + tenAP() + ";P:" + AP_PASS + ";;", 15, 62, 130);
+  veMaQR("WIFI:T:WPA;S:" + tenAP() + ";P:" + matKhauAP + ";;", 15, 62, 130);
   inGiua(tenAP(), 0, 160, 198, tenAP().length() <= 13 ? 2 : 1, TRANG);
-  inGiua("MK: " + String(AP_PASS), 0, 160, 220, 2, TRANG);
+  inGiua("MK: " + matKhauAP, 0, 160, 220, matKhauAP.length() <= 9 ? 2 : 1, TRANG);
 
   // Cột phải: (2) Mở trang cấu hình
   inGiua("2 Mo trang", 160, 160, 42, 2, VANG);
@@ -104,6 +104,13 @@ void veGiaTri() {
   tft.fillRect(170, 70, 138, 56, DEN);
   inGiua(isnan(nhietDo) ? "--" : String(nhietDo, 1), 6, 150, 82, 4, TRANG);
   inGiua(isnan(doAm)    ? "--" : String(doAm, 0),    164, 150, 82, 4, TRANG);
+  // Td / AH tính trên node (Tầng 1a), đỏ khi nghi cảm biến lỗi
+  tft.fillRect(12, 116, 138, 10, DEN);
+  tft.fillRect(170, 116, 138, 10, DEN);
+  if (!isnan(diemSuong)) {
+    inGiua("Td " + String(diemSuong, 1) + " C", 6, 150, 117, 1, loiCamBien ? DO : XAM);
+    inGiua("AH " + String(doAmTuyetDoi, 1) + " g/m3", 164, 150, 117, 1, loiCamBien ? DO : XAM);
+  }
 
   tft.fillRect(0, 160, 320, 16, DEN);    // dòng trạng thái
   tft.fillRect(0, 176, 256, 64, DEN);    // vùng message (chừa góc phải cho mã QR)
@@ -117,9 +124,10 @@ void veGiaTri() {
     tft.print(coSD ? "SD: OK  " : "SD: LOI  ");
   }
   bool wifiOK = WiFi.status() == WL_CONNECTED;
-  tft.setTextColor(wifiOK ? XANH_LA : laSD() ? XAM : DO);
+  tft.setTextColor(wifiOK ? XANH_LA : cheDoCuuHo ? VANG : laSD() ? XAM : DO);
   tft.print(wifiOK ? "WiFi: " + WiFi.localIP().toString()
-                   : String(wifiSsid == "" ? "WiFi: tat" : "WiFi: mat ket noi"));
+            : cheDoCuuHo ? "CUU HO: " + tenCuuHo()
+            : String(wifiSsid == "" ? "WiFi: tat" : "WiFi: mat ket noi"));
   if (gioGui.length()) { tft.setTextColor(XAM); tft.print((laSD() ? "  Luu: " : "  Gui: ") + gioGui); }
   uint32_t ton = soTon() + soChoGio;
   tft.setTextColor(!coFlash ? DO : ton ? VANG : XAM);
@@ -138,10 +146,11 @@ void veGiaTri() {
   veQRTrangWeb(wifiOK);
 }
 
-// Mã QR nhỏ góc phải dưới: quét để mở trang xem dữ liệu http://<IP>/
-// Chỉ vẽ lại khi IP đổi (vẽ QR mất thời gian và làm nháy màn hình)
+// Mã QR nhỏ góc phải dưới: có WiFi -> mở trang xem dữ liệu http://<IP>/;
+// đang cứu hộ -> vào WiFi cứu hộ (điện thoại vào là tự mở trang). Chỉ vẽ lại khi nội dung đổi.
 void veQRTrangWeb(bool wifiOK) {
-  String url = wifiOK ? "http://" + WiFi.localIP().toString() + "/" : "";
+  String url = wifiOK ? "http://" + WiFi.localIP().toString() + "/"
+             : cheDoCuuHo ? "WIFI:T:WPA;S:" + tenCuuHo() + ";P:" + matKhauAP + ";;" : "";
   if (url == qrDaVe) return;
   tft.fillRect(256, 176, 64, 64, DEN);
   if (url != "") veMaQR(url, 259, 179, 60);

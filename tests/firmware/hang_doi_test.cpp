@@ -186,12 +186,13 @@ int main() {
   for (uint32_t i = 0; i < 5; i++)
     assert(daGuiDi[i].thoiGian == mau(i).thoiGian && daGuiDi[i].t100 == mau(i).t100 && daGuiDi[i].node == 1);
 
-  // 2. Qua ranh giới đoạn: gửi hết đoạn 0 thì file đoạn 0 bị xoá
+  // 2. Qua ranh giới đoạn: đoạn vừa gửi xong được giữ lại (xem xu hướng), đoạn cũ hơn thì xoá
   xoaHet();
-  ghi(0, BG_MOI_DOAN + 10);
-  assert(soDoan() == 2);
+  ghi(0, 3 * BG_MOI_DOAN + 10);
+  assert(soDoan() == 4);
   guiHet();
-  assert(soDoan() == 1 && daGuiDi.size() == BG_MOI_DOAN + 10);
+  assert(daGuiDi.size() == 3 * BG_MOI_DOAN + 10);
+  assert(soDoan() == 2 && tep.count("/q/2.bin") && tep.count("/q/3.bin"));
 
   // 3. Mất điện giữa chừng: không mất bản ghi chưa gửi; có thể gửi lại vài bản đã gửi (máy chủ chống trùng)
   xoaHet();
@@ -233,12 +234,13 @@ int main() {
   assert(soGhiDe == nvs["ghiDe"] && soGhiDe > 0);                 // số bị ghi đè còn sau khởi động lại
   tongFlash = 1400 * 1024;
 
-  // 7. Đoạn đã gửi hết nhưng chưa kịp xoá (mất điện) -> khởi động lại thì dọn
+  // 7. Đoạn đã gửi hết cũ hơn đoạn giữ lại nhưng chưa kịp xoá (mất điện) -> khởi động lại thì dọn
   xoaHet();
-  ghi(0, BG_MOI_DOAN + 5);
-  nvs["dau"] = BG_MOI_DOAN;                                       // NVS nói đã gửi hết đoạn 0
+  ghi(0, 2 * BG_MOI_DOAN + 5);
+  nvs["dau"] = 2 * BG_MOI_DOAN;                                   // NVS: đã gửi hết đoạn 0 và 1
   khoiDongLai();
-  assert(!tep.count("/q/0.bin") && dau == BG_MOI_DOAN && soTon() == 5);
+  assert(!tep.count("/q/0.bin") && tep.count("/q/1.bin"));        // 0 xoá, 1 giữ lại để xem xu hướng
+  assert(dau == 2 * BG_MOI_DOAN && soTon() == 5);
 
   // 8. Nâng cấp từ firmware cũ: /queue.bin 8 byte + NVS daGui -> chép phần chưa gửi, x10 -> x100
   xoaHet();

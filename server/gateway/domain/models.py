@@ -4,6 +4,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+# Cờ trạng thái trong mỗi bản ghi (khớp CO_... trong sketch_nov29a.ino)
+FLAG_DOOR_OPEN = 0x01
+FLAG_ALARM = 0x02
+FLAG_HEATER = 0x04
+FLAG_SENSOR_FAULT = 0x08      # Tầng 1a trên node: Td > T hoặc AH nhảy bất thường
+FLAG_TIME_ADJUSTED = 0x80
+
+
 @dataclass(frozen=True)
 class NodeConfig:
     ma_node: str
@@ -29,6 +37,19 @@ class Measurement:
 
 
 @dataclass(frozen=True)
+class Heartbeat:
+    """Tình trạng thiết bị gửi kèm mỗi gói (bài báo III.C). Trường nào firmware không gửi thì None."""
+    uptime_s: int | None = None
+    rssi_dbm: int | None = None
+    free_heap: int | None = None
+    queued: int | None = None          # Ton: số bản ghi còn chờ gửi trong flash
+    overwritten: int | None = None     # số bản ghi chưa gửi đã mất vì flash đầy
+    ip: str | None = None
+    sensor: str | None = None
+    received_at: int = 0
+
+
+@dataclass(frozen=True)
 class NodeStatus:
     config: NodeConfig
     latest: Measurement | None
@@ -38,6 +59,8 @@ class NodeStatus:
     silent_seconds: int | None
     out_of_range: bool
     mkt: float | None     # Mean Kinetic Temperature 24 h gần nhất của node (°C) - Eq. 6
+    sensor_fault: bool = False
+    heartbeat: Heartbeat | None = None
 
 
 @dataclass(frozen=True)

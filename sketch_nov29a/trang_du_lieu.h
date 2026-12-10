@@ -40,12 +40,13 @@ canvas{width:100%;height:220px;display:block;touch-action:pan-y}
  </div>
 
  <div class="the">
-  <div class="tab">
+  <div class="tab" id="tabs">
    <button data-k="ngay" class="on">Hôm nay</button>
    <button data-k="7">7 ngày</button>
    <button data-k="30">30 ngày</button>
    <input type="date" id="chonNgay" title="Xem 1 ngày bất kỳ">
   </div>
+  <div class="mo" id="ghiChu" hidden></div>
   <div id="tb">Đang tải...</div>
   <div id="bd" hidden>
    <h3>Nhiệt độ (°C)</h3><canvas id="cT"></canvas><div class="tk" id="tkT"></div>
@@ -83,8 +84,14 @@ async function capNhat() {
     $('t').textContent = d.t == null ? '--' : d.t.toFixed(1);
     $('h').textContent = d.h == null ? '--' : d.h.toFixed(0);
     $('tt').textContent = (d.gio ? 'Giờ thiết bị ' + new Date(d.gio * 1000).toLocaleTimeString('vi-VN') : 'Thiết bị chưa có giờ')
-      + ' · ' + (d.cheDo == 'sd' ? 'Lưu thẻ SD' : 'Gửi API') + (d.ton ? ' · Chờ lưu: ' + d.ton : '');
+      + ' · ' + (d.cheDo == 'sd' ? 'Lưu thẻ SD' : 'Gửi API') + (d.ton ? ' · Chờ gửi: ' + d.ton : '')
+      + (d.td != null ? ' · Td ' + d.td.toFixed(1) + '°C · AH ' + d.ah.toFixed(1) + ' g/m³' : '')
+      + (d.loiCamBien ? ' · ⚠ NGHI LỖI CẢM BIẾN' : '') + (d.cuuHo ? ' · WiFi CỨU HỘ (mất mạng bệnh viện)' : '');
     coLichSu = d.coSD && !!d.homNay;
+    $('tabs').hidden = !coLichSu;
+    // Chế độ API / cứu hộ: không có thẻ SD -> xem các bản ghi gần nhất còn trên flash
+    if (!coLichSu && d.cheDo != 'sd' && d.gio) { $('khungTai').hidden = true; taiGanDay(); return; }
+    $('ghiChu').hidden = true;
     if (!coLichSu) {
       $('tb').hidden = false; $('bd').hidden = true; $('khungTai').hidden = true;
       $('tb').textContent = d.cheDo != 'sd' ? 'Biểu đồ lịch sử chỉ có khi thiết bị lưu dữ liệu vào thẻ SD.'
@@ -114,6 +121,23 @@ async function taiLichSu() {
     duLieu = r.d || []; buoc = r.buoc || 120; diemChon = -1;
     if (!duLieu.length) {
       $('tb').textContent = 'Không có dữ liệu trong khoảng này.'; $('tb').hidden = false; $('bd').hidden = true;
+      return;
+    }
+    $('tb').hidden = true; $('bd').hidden = false;
+    veTatCa();
+  } catch (e) {
+    $('tb').textContent = 'Lỗi tải dữ liệu.'; $('tb').hidden = false; $('bd').hidden = true;
+  }
+}
+
+async function taiGanDay() {
+  try {
+    const r = await (await fetch('/api/gan-day')).json();
+    duLieu = r.d || []; buoc = r.buoc || 10;
+    $('ghiChu').hidden = false;
+    $('ghiChu').textContent = 'Các lần đo gần nhất còn lưu trên thiết bị (tối đa 1 giờ), kể cả lúc mất mạng.';
+    if (!duLieu.length) {
+      $('tb').textContent = 'Chưa có dữ liệu gần đây.'; $('tb').hidden = false; $('bd').hidden = true;
       return;
     }
     $('tb').hidden = true; $('bd').hidden = false;

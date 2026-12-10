@@ -10,6 +10,8 @@ void docCauHinh() {
   maNode    = p.getString("node", MAC_DINH_NODE);
   cheDoLuu  = p.getString("luu",  "");
   mayChuNtp = p.getString("ntp",  "");
+  apiKey    = p.getString("key",  "");
+  matKhauAP = p.getString("appass", AP_PASS);
   p.end();
   if (cheDoLuu == "" && wifiSsid != "") cheDoLuu = "api";   // bản cũ (trước khi có mục này) = API
   Serial.printf("Cau hinh: Luu=%s  WiFi=%s  URL=%s  Node=%s\n",
@@ -70,6 +72,10 @@ void trangCauHinh() {
   h += "<label>Máy chủ NTP <span style='font-weight:normal;color:#777'>- tùy chọn</span></label>";
   h += "<input name='ntp' maxlength='63' placeholder='Để trống' value=\"" + maHoaHtml(mayChuNtp) + "\">";
   h += "<div class='g'>Để trống: chế độ API tự lấy giờ theo máy chủ (không cần Internet). Chỉ nhập khi mạng có máy chủ NTP, ví dụ IP gateway hoặc pool.ntp.org.</div>";
+  h += "<div id='kKey'><label>API key</label><input name='key' type='password' maxlength='64' placeholder='" + String(apiKey == "" ? "Chưa đặt" : "Để trống = giữ key cũ") + "'>";
+  h += "<div class='g'>Phải trùng apiKey của node này trong server/nodes.json. Gõ một dấu - để xoá key.</div></div>";
+  h += "<label>Mật khẩu WiFi cấu hình / cứu hộ</label><input name='appass' type='password' maxlength='63' placeholder='Để trống = giữ mật khẩu cũ'>";
+  h += "<div class='g'>Tối thiểu 8 ký tự. Dùng cho WiFi " + maHoaHtml(tenAP()) + " và " + maHoaHtml(tenCuuHo()) + String(matKhauAP == AP_PASS ? " - <b style='color:#c00'>đang là mật khẩu mặc định, nên đổi</b>" : "") + ".</div>";
 
   // Giờ: lấy theo điện thoại/máy tính đang mở trang
   h += "<div class='gio'>Giờ thiết bị: <b>" + gioThietBi() + "</b><br>Giờ trên máy bạn: <b id='gm'></b><br>";
@@ -80,7 +86,7 @@ void trangCauHinh() {
   h += "<button class='thoat' onclick=\"location.href='/thoat?gio='+Math.floor(Date.now()/1000)\">THOÁT (không lưu)</button>";
   h += F("<script>"
     "function doi(){var sd=document.querySelector('input[name=luu]:checked').value=='sd';"
-    "kApi.style.display=sd?'none':'';gSD.style.display=sd?'':'none';"
+    "kApi.style.display=sd?'none':'';kKey.style.display=sd?'none':'';gSD.style.display=sd?'':'none';"
     "tuyChon.style.display=sd?'':'none';gWifi.style.display=sd?'':'none';}"
     "function dongHo(){gm.textContent=new Date().toLocaleString('vi-VN');}"
     "doi();dongHo();setInterval(dongHo,1000);"
@@ -103,12 +109,14 @@ void datGioTuTrinhDuyet() {
 void luuCauHinh() {
   String luu = web.arg("luu"), ssid = web.arg("ssid"), pass = web.arg("pass");
   String url = web.arg("url"), node = web.arg("node"), ntp = web.arg("ntp");
-  ssid.trim(); url.trim(); node.trim(); ntp.trim();
+  String key = web.arg("key"), appass = web.arg("appass");
+  ssid.trim(); url.trim(); node.trim(); ntp.trim(); key.trim();
   String loi = "";
   if (luu != "api" && luu != "sd") loi = "Chưa chọn phương thức lưu dữ liệu";
   else if (node == "") loi = "Thiếu mã node";
   else if (luu == "api" && ssid == "") loi = "Gửi lên API thì phải có WiFi";
   else if (luu == "api" && !url.startsWith("http")) loi = "Địa chỉ API phải bắt đầu bằng http://";
+  else if (appass != "" && appass.length() < 8) loi = "Mật khẩu WiFi cấu hình / cứu hộ phải từ 8 ký tự";
   if (loi != "") {
     trangThongBao(loi + "<br><br><a href='/'>Quay lại</a>");
     return;
@@ -123,6 +131,9 @@ void luuCauHinh() {
   if (url != "") p.putString("url", url);
   p.putString("node", node);
   p.putString("ntp", ntp);
+  if (key == "-") p.putString("key", "");      // "-" = xoá key
+  else if (key != "") p.putString("key", key);  // để trống = giữ key cũ
+  if (appass != "") p.putString("appass", appass);
   p.end();
   Serial.println("Da luu cau hinh moi, khoi dong lai");
   trangThongBao("Đã lưu! Giờ thiết bị: " + gioThietBi() + "<br>Thiết bị đang khởi động lại...");
@@ -131,12 +142,13 @@ void luuCauHinh() {
 
 void vaoCheDoCauHinh() {
   if (cheDoCauHinh) return;
+  if (cheDoCuuHo) { dns.stop(); cheDoCuuHo = false; }   // đang cứu hộ -> chuyển hẳn sang WiFi cấu hình
   cheDoCauHinh = true;
   WiFi.mode(WIFI_AP_STA);                       // vẫn giữ kết nối WiFi nhà (nếu có) để tiếp tục gửi
-  WiFi.softAP(tenAP().c_str(), AP_PASS);
+  WiFi.softAP(tenAP().c_str(), matKhauAP.c_str());
   dns.start(53, "*", WiFi.softAPIP());          // mọi tên miền -> 192.168.4.1 (điện thoại tự mở trang)
   // Web server đã chạy sẵn (batWeb); trang "/" tự đổi sang trang cấu hình khi cheDoCauHinh = true
-  Serial.println("Che do cau hinh: WiFi " + tenAP() + " / " + AP_PASS + " -> http://192.168.4.1");
+  Serial.println("Che do cau hinh: WiFi " + tenAP() + " / " + matKhauAP + " -> http://192.168.4.1");
   veManHinhCauHinh();
 }
 

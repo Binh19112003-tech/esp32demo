@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bot, Search, Sparkles, TrendingUp } from 'lucide-react';
-import { EspNodeId, EspNodeState, PiDatabaseRecord } from '../../types/simulation';
+import { EspNodeId, EspNodeState, PiDatabaseRecord, tonCua } from '../../types/simulation';
 import { ApiHistory, Buoc, getJson, POLL_MS, toRecord } from '../../live/useLiveData';
 import { fmt } from '../../utils/physics';
 import { DaySummaryPanel } from './DaySummaryPanel';
@@ -293,7 +293,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                             cls: 'bg-amber-50 text-amber-700 border-amber-200',
                           }
                         : {
-                            label: `Offline (Flash: ${n.flashQueue.length})`,
+                            label: `Offline (Flash: ${tonCua(n)})`,
                             cls: 'bg-rose-50 text-rose-700 border-rose-200',
                           };
 

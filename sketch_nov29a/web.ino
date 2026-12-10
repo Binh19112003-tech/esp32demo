@@ -8,6 +8,7 @@
 //   GET  /api/ngay?d=2026-12-09  dữ liệu 1 ngày, gộp mỗi 2 phút
 //   GET  /api/nhieu-ngay?so=7    dữ liệu N ngày gần nhất (1-31), gộp mỗi giờ
 //   GET  /api/ds-ngay            danh sách ngày có dữ liệu trên thẻ
+//   GET  /api/gan-day?so=360     bản ghi gần nhất còn trên flash (chế độ API / cứu hộ, không cần thẻ SD)
 //   GET  /tai?d=2026-12-09       tải file CSV của 1 ngày
 //   POST /api/dat-gio  gio=...   đặt giờ theo trình duyệt (chỉ khi thiết bị chưa có giờ)
 //   POST /luu, GET /thoat        lưu / thoát cấu hình (chỉ khi đang ở chế độ cấu hình)
@@ -41,6 +42,12 @@ void apiHienTai() {
   }
   d["ton"]    = soTon() + soChoGio;
   d["ghiDe"]  = soGhiDe;                 // bản ghi chưa gửi đã mất vì flash đầy
+  if (!isnan(diemSuong)) {
+    d["td"] = serialized(String(diemSuong, 1));
+    d["ah"] = serialized(String(doAmTuyetDoi, 2));
+  }
+  d["loiCamBien"] = loiCamBien;
+  d["cuuHo"]  = cheDoCuuHo;
   d["luc"]    = gioGui;
   d["thongDiep"] = thongDiep;
   String s;
@@ -81,6 +88,29 @@ void taiCsv() {
   f.close();
 }
 
+// Bản ghi gần nhất còn trên flash, cùng dạng JSON với /api/ngay để trang dùng chung biểu đồ.
+// Đọc thẳng hàng đợi nên vẫn xem được khi mất mạng (chế độ cứu hộ).
+// ponytail: mở file cho từng bản ghi (~360 lần), đủ nhanh cho 1 trang; cần nhanh hơn thì đọc tuần tự theo đoạn.
+void apiGanDay() {
+  uint32_t so = web.hasArg("so") ? constrain(web.arg("so").toInt(), 1, 2048) : 360;
+  uint32_t tu = cuoi > so ? cuoi - so : 0;
+  String s;
+  s.reserve(so * 48 + 32);
+  s = "{\"buoc\":10,\"d\":[";
+  char m[96];
+  bool dauTien = true;
+  BanGhi b;
+  for (uint32_t i = tu; i < cuoi; i++) {
+    if (!docTuFlash(i, b)) continue;              // đoạn cũ đã xoá / bản ghi hỏng
+    float t = b.t100 / 100.0, h = b.h100 / 100.0;
+    snprintf(m, sizeof(m), "%s[%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f]", dauTien ? "" : ",", b.thoiGian, t, t, t, h, h, h);
+    s += m;
+    dauTien = false;
+    if (i % 64 == 0) yield();
+  }
+  guiJson(200, s + "]}");
+}
+
 void batWeb() {
   web.on("/", HTTP_GET, []() {
     if (cheDoCauHinh) trangCauHinh();
@@ -94,6 +124,7 @@ void batWeb() {
     if (kiemTraCoLichSu()) guiJson(200, dsNgayJson());
   });
   web.on("/tai", HTTP_GET, taiCsv);
+  web.on("/api/gan-day", HTTP_GET, apiGanDay);
   web.on("/api/dat-gio", HTTP_POST, []() {
     if (!coGio()) datGioTuTrinhDuyet();          // đã có giờ thì không cho đổi từ trang xem
     guiJson(200, String("{\"coGio\":") + (coGio() ? "true" : "false") + "}");
@@ -112,7 +143,7 @@ void batWeb() {
   });
 
   web.onNotFound([]() {
-    if (cheDoCauHinh) {                          // điện thoại dò mạng -> đưa về trang cấu hình
+    if (cheDoCauHinh || cheDoCuuHo) {            // điện thoại dò mạng -> tự mở trang cấu hình / xem số đo
       web.sendHeader("Location", "http://192.168.4.1/");
       web.send(302);
     } else {

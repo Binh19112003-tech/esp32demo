@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Edges, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
-import { EspNodeState, PowerMode } from '../../types/simulation';
+import { EspNodeState, PowerMode, tonCua } from '../../types/simulation';
 import { fmt } from '../../utils/physics';
 
 interface Esp32Node3DProps {
@@ -227,10 +227,10 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
                   }`}
                 >
                   {isOffline
-                    ? `Ton: ${node.flashQueue.length} (Flash)`
+                    ? `Ton: ${tonCua(node)} (Flash)`
                     : isMesh
-                      ? `Mesh OK | Ton: ${node.flashQueue.length}`
-                      : `Da nhan | Ton: ${node.flashQueue.length}`}
+                      ? `Mesh OK | Ton: ${tonCua(node)}`
+                      : `Da nhan | Ton: ${tonCua(node)}`}
                 </div>
               </div>
             </div>
@@ -352,9 +352,9 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
             </span>
             <span className="text-slate-300">|</span>
             <span className="font-semibold text-teal-700">{fmt(node.currentRh, 1)}%</span>
-            {node.flashQueue.length > 0 && (
+            {tonCua(node) > 0 && (
               <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800">
-                Ton: {node.flashQueue.length}
+                Ton: {tonCua(node)}
               </span>
             )}
           </div>
@@ -375,7 +375,7 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
           )}
           {isBlackout ? (
             <div className="mt-0.5 text-[9px] font-bold text-slate-500">
-              ⚡ Sập nguồn (Flash giữ {node.flashQueue.length} bản ghi)
+              ⚡ Sập nguồn (Flash giữ {tonCua(node)} bản ghi)
             </div>
           ) : isMesh ? (
             <div className="mt-0.5 text-[9px] font-semibold text-orange-600">

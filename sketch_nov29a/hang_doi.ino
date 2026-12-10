@@ -3,7 +3,8 @@
 // Bố cục: /q/<đoạn>.bin, mỗi đoạn tối đa BG_MOI_DOAN bản ghi 12 byte. Bản ghi thứ i (chỉ số tuyệt đối)
 // nằm ở đoạn i / BG_MOI_DOAN, vị trí (i % BG_MOI_DOAN) * 12. [dau, cuoi) là các bản ghi chưa gửi.
 //  - Ghi: nối vào đoạn của "cuoi". Mở đoạn mới mà flash không đủ chỗ -> xoá đoạn cũ nhất (bộ đệm vòng).
-//  - Gửi: đọc bản ghi "dau", có ACK thì dau++; gửi hết 1 đoạn thì xoá đoạn đó.
+//  - Gửi: đọc bản ghi "dau", có ACK thì dau++. Giữ lại 1 đoạn đã gửi gần nhất (để trang cứu hộ /api/gan-day
+//    xem được xu hướng gần đây), đoạn cũ hơn thì xoá. Flash đầy thì đoạn giữ lại này bị xoá trước tiên.
 //  - Khởi động: cuoi tính từ đoạn mới nhất + kích thước file, dau đọc NVS (không cần lưu cuoi).
 
 // ---------------- Tiện ích ----------------
@@ -63,8 +64,8 @@ void khoiDongFlash() {
   }
   thuMuc.close();
 
-  // Đoạn đã gửi hết nhưng chưa kịp xoá (mất điện đúng lúc) -> xoá, kẻo nằm lại mãi
-  while (coDoan && doanDau < doanCuoi && (doanDau + 1) * BG_MOI_DOAN <= dau) LittleFS.remove(tenDoan(doanDau++));
+  // Đoạn đã gửi hết cũ hơn đoạn được giữ lại (mất điện đúng lúc chưa kịp xoá) -> xoá, kẻo nằm lại mãi
+  while (coDoan && doanDau < doanCuoi && doanDau + 1 < dau / BG_MOI_DOAN) LittleFS.remove(tenDoan(doanDau++));
 
   if (coDoan) {
     cuoi = doanCuoi * BG_MOI_DOAN + coDoanCuoi / sizeof(BanGhi);
@@ -111,6 +112,8 @@ void chuyenHangDoiCu() {
 // ---------------- Ghi / đọc ----------------
 // Xoá đoạn cũ nhất khi flash đầy. Trả false nếu không còn đoạn nào cũ hơn đoạn đang ghi.
 bool xoaDoanCuNhat() {
+  // Ưu tiên xoá đoạn đã gửi đang giữ lại để xem xu hướng -> không mất bản ghi chưa gửi nào
+  if (dau >= BG_MOI_DOAN && LittleFS.remove(tenDoan(dau / BG_MOI_DOAN - 1))) return true;
   uint32_t doan = dau / BG_MOI_DOAN;
   if (doan >= cuoi / BG_MOI_DOAN) return false;
   uint32_t ketThuc = (doan + 1) * BG_MOI_DOAN;
@@ -151,11 +154,12 @@ bool docTuFlash(uint32_t viTri, BanGhi& b) {
   return ok && crc8((const uint8_t*)&b, sizeof(b) - 1) == b.crc;
 }
 
-// Bản ghi đầu hàng đợi đã xong (ACK / bị từ chối / hỏng); gửi hết 1 đoạn thì xoá đoạn đó
+// Bản ghi đầu hàng đợi đã xong (ACK / bị từ chối / hỏng). Sang đoạn mới thì xoá đoạn đã gửi cũ hơn
+// đoạn vừa gửi xong (đoạn vừa gửi xong được giữ lại để xem xu hướng).
 void tienDau() {
   dau++;
   if (dau % BG_MOI_DOAN == 0) {
-    LittleFS.remove(tenDoan(dau / BG_MOI_DOAN - 1));
+    if (dau >= 2 * BG_MOI_DOAN) LittleFS.remove(tenDoan(dau / BG_MOI_DOAN - 2));
     luuDau(true);
   } else {
     luuDau(false);

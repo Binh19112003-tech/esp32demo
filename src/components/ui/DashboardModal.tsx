@@ -11,15 +11,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import {
-  ApiExchangeLog,
-  AuditEntry,
-  EspNodeState,
-  FLASH_CONFIG,
-  FlashInterval,
-  PiDatabaseRecord,
-  SystemLog,
-} from '../../types/simulation';
+import { ApiExchangeLog, AuditEntry, EspNodeState, FLASH_CONFIG, FlashInterval, PiDatabaseRecord, SystemLog, tonCua } from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
 import { fmt } from '../../utils/physics';
 import { AiCapaPanel } from './AiCapaPanel';
@@ -223,7 +215,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                     <div className="flex items-center gap-2 text-slate-600">
                       <span className="flex items-center gap-1">
                         <HardDrive className="h-3.5 w-3.5 text-amber-600" />
-                        Flash: <strong className="font-mono text-amber-700">{node.flashQueue.length}</strong>
+                        Flash: <strong className="font-mono text-amber-700">{tonCua(node)}</strong>
                       </span>
                       <span className="text-slate-300">|</span>
                       <span>

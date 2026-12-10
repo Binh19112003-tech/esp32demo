@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from .models import DAY, MONTH, DayAggregate, DaySummary, Measurement, NodeConfig, Step
+from .models import DAY, FLAG_SENSOR_FAULT, MONTH, DayAggregate, DaySummary, Measurement, NodeConfig, Step
 
 OFFLINE_AFTER_S = 90      # không nhận gói nào 90 s -> offline (lỡ 3 heartbeat x 30 s)
 BACKFILL_AFTER_S = 30     # nhận trễ hơn 30 s so với giờ đo -> bản ghi gửi bù
@@ -85,3 +85,7 @@ def is_out_of_range(cfg: NodeConfig, m: Measurement | None) -> bool:
     if m is None:
         return False
     return not (cfg.t_min <= m.temp <= cfg.t_max and cfg.h_min <= m.rh <= cfg.h_max)
+
+
+def has_sensor_fault(m: Measurement | None) -> bool:
+    return m is not None and m.flags is not None and bool(m.flags & FLAG_SENSOR_FAULT)

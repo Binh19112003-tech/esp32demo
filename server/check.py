@@ -153,6 +153,24 @@ try:
     e1 = next(n for n in ns if n['maNode'] == 'ESP01')
     assert e1['ngayDau'] == '2026-12-09' and e1['ngayCuoi'] == '2026-12-09' and e1['dauTien'] == tu
 
+    # Heartbeat (M3) gắn kèm gói + cờ lỗi cảm biến; trường sai kiểu bị bỏ qua, không làm hỏng gói
+    hb = {**mau('2026-12-09 09:00:00'), 'td': -9.0, 'ah': 2.4, 'co': 0x08, 'uptime': 3600, 'rssi': -61,
+          'heap': 182000, 'ton': 3, 'ghiDe': 0, 'ip': '192.168.1.50', 'camBien': 'DHT11'}
+    now[0] = parse_local('2026-12-09 09:00:02')
+    assert req('POST', '/aiot/do-moi-truong', hb, 'k1')[0] == 201
+    _, _, ns = req('GET', '/api/nodes')
+    e1 = next(n for n in ns if n['maNode'] == 'ESP01')
+    assert e1['loiCamBien'] is True and e1['moiNhat']['co'] == 8 and e1['moiNhat']['td'] == -9.0
+    assert e1['heartbeat'] == {'uptime': 3600, 'rssi': -61, 'heap': 182000, 'ton': 3, 'ghiDe': 0,
+                               'ip': '192.168.1.50', 'camBien': 'DHT11', 'luc': now[0]}, e1['heartbeat']
+    bad = {**mau('2026-12-09 09:00:10'), 'rssi': 'cao', 'ip': 'javascript:alert(1)', 'uptime': True}
+    assert req('POST', '/aiot/do-moi-truong', bad, 'k1')[0] == 201
+    _, _, ns = req('GET', '/api/nodes')
+    h2 = next(n for n in ns if n['maNode'] == 'ESP01')['heartbeat']
+    assert h2['rssi'] is None and h2['ip'] is None and h2['uptime'] is None
+    assert next(n for n in ns if n['maNode'] == 'ESP01')['loiCamBien'] is False   # bản ghi mới nhất không có cờ
+    assert next(n for n in ns if n['maNode'] == 'ESP02')['heartbeat'] is None
+
     assert req('GET', '/api/khong-co')[0] == 404
     print('server check: OK')
 finally:

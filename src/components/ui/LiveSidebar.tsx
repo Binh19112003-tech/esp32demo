@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyRound, Server, Wifi, WifiOff } from 'lucide-react';
+import { AlertTriangle, ExternalLink, KeyRound, Server, Wifi, WifiOff } from 'lucide-react';
 import { ApiNode, POLL_MS } from '../../live/useLiveData';
 import { fmt } from '../../utils/physics';
 
@@ -10,6 +10,10 @@ interface LiveSidebarProps {
 }
 
 const gioCua = (giay: number) => new Date(giay * 1000).toLocaleString('vi-VN', { hour12: false });
+const thoiLuong = (giay: number) =>
+  giay >= 86400 ? `${Math.floor(giay / 86400)} ngày ${Math.floor((giay % 86400) / 3600)} giờ`
+  : giay >= 3600 ? `${Math.floor(giay / 3600)} giờ ${Math.floor((giay % 3600) / 60)} phút`
+  : `${Math.floor(giay / 60)} phút`;
 
 // Thanh bên chế độ Live: chỉ hiển thị giá trị server trả về, không tự tính, không có nút tiêm lỗi/mô phỏng
 export const LiveSidebar: React.FC<LiveSidebarProps> = ({ apiNodes, error, lastOk }) => {
@@ -67,6 +71,30 @@ export const LiveSidebar: React.FC<LiveSidebarProps> = ({ apiNodes, error, lastO
                 <span>{m ? `Đo lúc ${gioCua(m.thoiGian)}` : '—'}</span>
                 {n.giayImLang != null && <span>Nhận {n.giayImLang}s trước</span>}
               </div>
+              {n.loiCamBien && (
+                <div className="mt-1.5 flex items-center gap-1 rounded bg-rose-50 px-1.5 py-1 text-[10px] font-semibold text-rose-700">
+                  <AlertTriangle className="h-3 w-3" /> Nghi lỗi cảm biến (Td &gt; T hoặc AH nhảy bất thường)
+                </div>
+              )}
+              {n.heartbeat && (
+                <div className="mt-1.5 grid grid-cols-2 gap-x-2 rounded bg-slate-50 px-1.5 py-1 font-mono text-[10px] text-slate-600">
+                  <span>RSSI {n.heartbeat.rssi ?? '--'} dBm</span>
+                  <span>RAM trống {n.heartbeat.heap != null ? Math.round(n.heartbeat.heap / 1024) : '--'} KB</span>
+                  <span className={n.heartbeat.ton ? 'font-bold text-amber-700' : ''}>Chờ gửi {n.heartbeat.ton ?? '--'}</span>
+                  <span className={n.heartbeat.ghiDe ? 'font-bold text-rose-600' : ''}>Mất do đầy {n.heartbeat.ghiDe ?? '--'}</span>
+                  <span className="col-span-2">Chạy liên tục {n.heartbeat.uptime != null ? thoiLuong(n.heartbeat.uptime) : '--'}</span>
+                  {n.heartbeat.ip && (
+                    <a
+                      href={`http://${n.heartbeat.ip}/`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="col-span-2 flex items-center gap-1 text-sky-700 hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3" /> Trang thiết bị {n.heartbeat.ip}
+                    </a>
+                  )}
+                </div>
+              )}
               {!n.coApiKey && (
                 <div className="mt-1.5 flex items-center gap-1 rounded bg-amber-50 px-1.5 py-1 text-[10px] text-amber-800">
                   <KeyRound className="h-3 w-3" /> Chưa đặt API key — ai trong LAN cũng gửi giả được

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Iterable, Protocol
 
-from ..domain.models import DayAggregate, HistoryBucket, Measurement, NodeConfig
+from ..domain.models import DayAggregate, Heartbeat, HistoryBucket, Measurement, NodeConfig
 
 
 class MeasurementRepository(Protocol):
@@ -32,4 +32,11 @@ class MeasurementRepository(Protocol):
 
     def daily(self, cfg: NodeConfig) -> list[DayAggregate]:
         """Tổng hợp từng ngày (giờ VN) của 1 node, mới nhất trước."""
+        ...
+
+    def save_heartbeat(self, ma_node: str, hb: Heartbeat) -> None:
+        """Ghi đè tình trạng thiết bị mới nhất của node."""
+        ...
+
+    def heartbeats(self) -> dict[str, Heartbeat]:
         ...

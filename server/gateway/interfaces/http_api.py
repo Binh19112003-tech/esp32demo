@@ -8,6 +8,7 @@ Hợp đồng với firmware (sketch_nov29a/gui_api.ino), giữ nguyên để fi
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import math
 import mimetypes
@@ -19,7 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from ..application.use_cases import (GetDailySummary, GetHistory, IngestCommand, IngestMeasurement,
                                      InvalidMeasurement, ListNodeStatus, Unauthorized, UnknownNode)
-from ..domain.models import DAY, MONTH, DaySummary, HistoryBucket, NodeStatus, Step
+from ..domain.models import DAY, MONTH, DaySummary, Heartbeat, HistoryBucket, NodeStatus, Step
 from ..infrastructure.time_format import day_start, format_local, parse_local
 
 MAX_BODY = 4096
@@ -39,6 +40,35 @@ def _num(v: object) -> float | None:
 
 def _r(v: float, nd: int = 3) -> float:
     return round(v, nd)
+
+
+def _int(v: object) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _ip(v: object) -> str | None:
+    try:
+        return str(ipaddress.ip_address(v)) if isinstance(v, str) else None   # chỉ nhận IP thật, không nhận chuỗi lạ
+    except ValueError:
+        return None
+
+
+def heartbeat_from_json(d: dict) -> Heartbeat | None:
+    """Các trường heartbeat firmware gắn kèm gói dữ liệu; sai kiểu thì bỏ qua trường đó (không từ chối gói)."""
+    keys = ('uptime', 'rssi', 'heap', 'ton', 'ghiDe', 'ip', 'camBien')
+    if not any(k in d for k in keys):
+        return None
+    cam_bien = d.get('camBien')
+    return Heartbeat(_int(d.get('uptime')), _int(d.get('rssi')), _int(d.get('heap')), _int(d.get('ton')),
+                     _int(d.get('ghiDe')), _ip(d.get('ip')),
+                     cam_bien[:16] if isinstance(cam_bien, str) else None)
+
+
+def heartbeat_to_json(hb: Heartbeat | None) -> dict | None:
+    if hb is None:
+        return None
+    return {'uptime': hb.uptime_s, 'rssi': hb.rssi_dbm, 'heap': hb.free_heap, 'ton': hb.queued,
+            'ghiDe': hb.overwritten, 'ip': hb.ip, 'camBien': hb.sensor, 'luc': hb.received_at}
 
 
 def _day(ts: int | None) -> str | None:
@@ -66,7 +96,8 @@ def node_to_json(s: NodeStatus) -> dict:
         'tMin': c.t_min, 'tMax': c.t_max, 'hMin': c.h_min, 'hMax': c.h_max,
         'coApiKey': c.api_key != '',            # không bao giờ trả key ra ngoài
         'lastSeen': s.last_seen, 'online': s.online, 'giayImLang': s.silent_seconds,
-        'vuotNguong': s.out_of_range, 'mkt': s.mkt,
+        'vuotNguong': s.out_of_range, 'mkt': s.mkt, 'loiCamBien': s.sensor_fault,
+        'heartbeat': heartbeat_to_json(s.heartbeat),
         'dauTien': s.first_measured_at, 'cuoiCung': m.measured_at if m else None,
         'ngayDau': _day(s.first_measured_at), 'ngayCuoi': _day(m.measured_at if m else None),
         'moiNhat': None if m is None else {
@@ -167,8 +198,7 @@ def make_handler(uc: ApiUseCases, dist_dir: Path | None):
                 return self._error(422, 'Thieu/sai maNode, nhietDo, doAm, thoiGian')
             co = d.get('co')
             cmd = IngestCommand(d['maNode'], measured_at, temp, rh, self.headers.get('X-Api-Key'),
-                                _num(d.get('td')), _num(d.get('ah')),
-                                co if isinstance(co, int) and not isinstance(co, bool) else None)
+                                _num(d.get('td')), _num(d.get('ah')), _int(co), heartbeat_from_json(d))
             try:
                 res = uc.ingest.execute(cmd)
             except UnknownNode:

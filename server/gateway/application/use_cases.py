@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hmac
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterable
 
 from ..domain import calculations as calc
-from ..domain.models import DAY, MONTH, DaySummary, HistoryBucket, Measurement, NodeConfig, NodeStatus, Step
+from ..domain.models import (DAY, MONTH, DaySummary, Heartbeat, HistoryBucket, Measurement, NodeConfig, NodeStatus,
+                             Step)
 from .ports import MeasurementRepository
 
 Clock = Callable[[], float]
@@ -30,6 +31,7 @@ class IngestCommand:
     dew_point: float | None = None
     abs_humidity: float | None = None
     flags: int | None = None
+    heartbeat: Heartbeat | None = None
 
 
 @dataclass(frozen=True)
@@ -50,9 +52,12 @@ class IngestMeasurement:
             raise Unauthorized(cmd.ma_node)
         if not all(math.isfinite(v) for v in (cmd.temp, cmd.rh)):
             raise InvalidMeasurement('nhietDo/doAm không hợp lệ')
-        m = calc.make_measurement(cmd.ma_node, cmd.measured_at, cmd.temp, cmd.rh, int(self._clock()),
+        now = int(self._clock())
+        m = calc.make_measurement(cmd.ma_node, cmd.measured_at, cmd.temp, cmd.rh, now,
                                   cmd.dew_point, cmd.abs_humidity, cmd.flags)
         id_, created = self._repo.add(m)
+        if cmd.heartbeat is not None:   # tình trạng hiện tại của thiết bị, kể cả khi gói đang là gửi bù
+            self._repo.save_heartbeat(cmd.ma_node, replace(cmd.heartbeat, received_at=now))
         return IngestResult(id_, duplicate=not created)
 
 
@@ -63,6 +68,7 @@ class ListNodeStatus:
     def execute(self) -> list[NodeStatus]:
         now = self._clock()
         latest = self._repo.latest_per_node()
+        heartbeats = self._repo.heartbeats()
         out = []
         for ma, cfg in self._nodes.items():
             m, last_seen, first_at = latest.get(ma, (None, None, None))
@@ -76,6 +82,8 @@ class ListNodeStatus:
                 silent_seconds=max(0, int(now - last_seen)) if last_seen is not None else None,
                 out_of_range=calc.is_out_of_range(cfg, m),
                 mkt=mkt,
+                sensor_fault=calc.has_sensor_fault(m),
+                heartbeat=heartbeats.get(ma),
             ))
         return out
 

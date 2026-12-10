@@ -6,7 +6,7 @@ import threading
 from typing import Iterable
 
 from ..domain.calculations import BACKFILL_AFTER_S, mkt_term
-from ..domain.models import DAY, DayAggregate, HistoryBucket, Measurement, NodeConfig
+from ..domain.models import DAY, DayAggregate, Heartbeat, HistoryBucket, Measurement, NodeConfig
 from .time_format import UTC_OFFSET_S
 
 _SCHEMA = """
@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS records(
   td REAL NOT NULL, ah REAL NOT NULL, co INTEGER,
   nhanLuc INTEGER NOT NULL,       -- giờ server nhận
   UNIQUE(maNode, thoiGian)        -- chống trùng khi ESP gửi lại sau timeout
+);
+CREATE TABLE IF NOT EXISTS node_state(   -- heartbeat mới nhất của mỗi node (ghi đè)
+  maNode TEXT PRIMARY KEY,
+  uptime INTEGER, rssi INTEGER, heap INTEGER, ton INTEGER, ghiDe INTEGER,
+  ip TEXT, camBien TEXT, nhanLuc INTEGER NOT NULL
 );
 """
 _COLS = 'maNode, thoiGian, t, h, td, ah, co, nhanLuc'
@@ -126,3 +131,20 @@ class SqliteMeasurementRepository:
                          r['hMin'], r['hMax'], r['hAvg'], r['mktTerm'], r['vuot'])
             for r in rows
         ]
+
+    def save_heartbeat(self, ma_node: str, hb: Heartbeat) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                'INSERT OR REPLACE INTO node_state(maNode, uptime, rssi, heap, ton, ghiDe, ip, camBien, nhanLuc) '
+                'VALUES (?,?,?,?,?,?,?,?,?)',
+                (ma_node, hb.uptime_s, hb.rssi_dbm, hb.free_heap, hb.queued, hb.overwritten, hb.ip, hb.sensor,
+                 hb.received_at))
+
+    def heartbeats(self) -> dict[str, Heartbeat]:
+        with self._lock:
+            rows = self._db.execute('SELECT * FROM node_state').fetchall()
+        return {
+            r['maNode']: Heartbeat(r['uptime'], r['rssi'], r['heap'], r['ton'], r['ghiDe'], r['ip'], r['camBien'],
+                                   r['nhanLuc'])
+            for r in rows
+        }

@@ -17,10 +17,23 @@ export interface ApiNode {
   online: boolean;
   giayImLang: number | null;   // số giây từ lần nhận cuối
   vuotNguong: boolean;
+  loiCamBien: boolean;         // Tầng 1a trên node: Td > T hoặc AH nhảy bất thường
+  heartbeat: ApiHeartbeat | null;
   mkt: number | null;          // MKT 24 h (°C)
   ngayDau: string | null;      // ngày (giờ VN) của bản ghi cũ nhất / mới nhất
   ngayCuoi: string | null;
   moiNhat: { thoiGian: number; t: number; h: number; td: number; ah: number; co: number | null } | null;
+}
+
+export interface ApiHeartbeat {
+  uptime: number | null;       // giây từ lúc khởi động
+  rssi: number | null;         // dBm
+  heap: number | null;         // byte RAM trống
+  ton: number | null;          // bản ghi chờ gửi trong flash
+  ghiDe: number | null;        // bản ghi chưa gửi đã mất vì flash đầy
+  ip: string | null;
+  camBien: string | null;
+  luc: number;                 // giây Unix lúc server nhận
 }
 
 export interface ApiRow {
@@ -105,7 +118,8 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
     activeRoute: online ? 'direct' : 'offline',
     buzzerActive: !!a?.vuotNguong,  // báo cáo GSP/dashboard đọc cờ này; M4 thay bằng báo động Eq. 5
     faultMode: 'none',
-    physicsAlert: false,
+    physicsAlert: !!a?.loiCamBien,
+    tonLive: a?.heartbeat?.ton ?? undefined,
     heaterTesting: false,
     heaterTestResult: 'idle',
     heaterDelta: 0,

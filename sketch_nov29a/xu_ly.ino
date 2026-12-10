@@ -34,6 +34,10 @@ void doVaXuLy() {
     b.co |= CO_GIO_DIEU_CHINH;
   }
   gioTruoc = b.thoiGian;
+  if (loiCamBien) {                                     // Tầng 1a: vẫn lưu + gửi, kèm cờ để server cảnh báo
+    b.co |= CO_LOI_CAM_BIEN;
+    thongDiep = "Nghi LOI CAM BIEN (Td>T hoac AH nhay)"; mauThongDiep = DO;
+  }
 
   // Ghi flash TRƯỚC; guiBu() trong loop gửi ngay và chỉ xoá khỏi flash khi có ACK
   if (ghiVaoFlash(b)) {

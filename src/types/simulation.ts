@@ -97,7 +97,11 @@ export interface EspNodeState {
   mkt?: number | null;   // chỉ có ở chế độ Live: MKT do server tính
   ngayDau?: string | null;   // chỉ có ở Live: ngày (giờ VN) có dữ liệu đầu tiên / gần nhất
   ngayCuoi?: string | null;
+  tonLive?: number;   // chỉ có ở Live: số bản ghi chờ gửi trong flash do thiết bị báo (heartbeat)
 }
+
+// Số bản ghi chờ gửi để hiển thị: Live lấy theo heartbeat, Mô phỏng lấy theo hàng đợi mô phỏng
+export const tonCua = (n: EspNodeState): number => n.tonLive ?? n.flashQueue.length;
 
 export interface PiDatabaseRecord {
   id: string;
