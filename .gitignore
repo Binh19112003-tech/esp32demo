@@ -3,3 +3,11 @@ dist
 dist-ssr
 *.local
 .DS_Store
+.playwright-mcp
+# Backend: key thật của node + dữ liệu đo
+server/nodes.json
+server/*.db*
+__pycache__/
+# Test firmware trên máy tính
+tests/firmware/hang_doi_test
+tests/firmware/hang_doi_test.exe

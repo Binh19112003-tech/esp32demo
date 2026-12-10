@@ -1,0 +1,5 @@
+{
+  "ESP01": { "apiKey": "", "khuVuc": "Tủ Kit Xét Nghiệm (A)", "camBien": "DHT11", "tMin": 2, "tMax": 8, "hMin": 25, "hMax": 60 },
+  "ESP02": { "apiKey": "", "khuVuc": "Tủ Bảo Quản (B)", "camBien": "DHT11", "tMin": 2, "tMax": 8, "hMin": 25, "hMax": 60 },
+  "ESP03": { "apiKey": "", "khuVuc": "Phòng Hóa Chất (C)", "camBien": "DHT11", "tMin": 18, "tMax": 24, "hMin": 30, "hMax": 60 }
+}

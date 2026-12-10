@@ -11,16 +11,9 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import {
-  ApiExchangeLog,
-  AuditEntry,
-  EspNodeState,
-  FLASH_CONFIG,
-  FlashInterval,
-  PiDatabaseRecord,
-  SystemLog,
-} from '../../types/simulation';
+import { ApiExchangeLog, AuditEntry, EspNodeState, FLASH_CONFIG, FlashInterval, PiDatabaseRecord, SystemLog, tonCua } from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
+import { fmt } from '../../utils/physics';
 import { AiCapaPanel } from './AiCapaPanel';
 import { HisMonitorView } from './HisMonitorView';
 
@@ -36,6 +29,7 @@ interface DashboardModalProps {
   auditTrail: AuditEntry[];
   onRecordAudit: (action: string, target: string, detail: string) => void;
   crossCheckAlert: string | null;
+  live?: boolean;   // dữ liệu thật: ẩn AI (đang gọi Gemini cloud) để không đẩy dữ liệu bệnh viện ra ngoài
 }
 
 export const DashboardModal: React.FC<DashboardModalProps> = ({
@@ -50,8 +44,10 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   auditTrail,
   onRecordAudit,
   crossCheckAlert,
+  live = false,
 }) => {
-  const [viewMode, setViewMode] = useState<'his' | 'gsp' | 'ai'>('his');
+  const [viewModeState, setViewMode] = useState<'his' | 'gsp' | 'ai'>('his');
+  const viewMode = live && viewModeState === 'ai' ? 'his' : viewModeState;
   const [rightTab, setRightTab] = useState<'api' | 'serial' | 'audit'>('api');
   if (!open) return null;
 
@@ -88,14 +84,14 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
               >
                 GSP, API & Audit Trail
               </button>
-              <button
+              {!live && <button
                 onClick={() => setViewMode('ai')}
                 className={`rounded-md px-3 py-1 text-xs font-bold transition ${
                   viewMode === 'ai' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Gemini AI (CAPA)
-              </button>
+              </button>}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -132,7 +128,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
         {/* Content */}
         {viewMode === 'his' ? (
           <div className="flex-1 overflow-hidden">
-            <HisMonitorView nodes={nodes} dbRecords={dbRecords} />
+            <HisMonitorView nodes={nodes} dbRecords={dbRecords} live={live} />
           </div>
         ) : viewMode === 'ai' ? (
           <AiCapaPanel
@@ -158,7 +154,8 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
               const isMesh = node.activeRoute.startsWith('mesh:');
               const isOff = node.activeRoute === 'offline';
               const nodeTemps = dbRecords.filter((r) => r.nodeId === node.id).map((r) => r.avgTemp);
-              const mkt = calcMKT(nodeTemps.length > 0 ? nodeTemps : [node.currentTemp]);
+              // Live: MKT do server tính (24 h); Mô phỏng: tính từ bản ghi mô phỏng
+              const mkt = node.mkt !== undefined ? node.mkt : calcMKT(nodeTemps.length > 0 ? nodeTemps : [node.currentTemp]);
 
               return (
                 <div
@@ -197,7 +194,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                           node.buzzerActive ? 'text-red-600' : 'text-sky-700'
                         }`}
                       >
-                        {node.currentTemp.toFixed(1)}°C
+                        {fmt(node.currentTemp)}°C
                       </div>
                       <div className="text-[10px] text-slate-400">
                         Chuẩn: {node.tempRange[0]}–{node.tempRange[1]}°C
@@ -206,10 +203,10 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                     <div>
                       <div className="text-[10px] font-semibold text-slate-500">ĐỘ ẨM (RH)</div>
                       <div className="font-mono text-2xl font-extrabold text-teal-700">
-                        {node.currentRh.toFixed(1)}%
+                        {fmt(node.currentRh)}%
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        Điểm sương: {node.dewPoint.toFixed(1)}°C
+                        Điểm sương: {fmt(node.dewPoint)}°C
                       </div>
                     </div>
                   </div>
@@ -218,20 +215,22 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
                     <div className="flex items-center gap-2 text-slate-600">
                       <span className="flex items-center gap-1">
                         <HardDrive className="h-3.5 w-3.5 text-amber-600" />
-                        Flash: <strong className="font-mono text-amber-700">{node.flashQueue.length}</strong>
+                        Flash: <strong className="font-mono text-amber-700">{tonCua(node)}</strong>
                       </span>
                       <span className="text-slate-300">|</span>
                       <span>
                         MKT:{' '}
                         <strong className="font-mono text-indigo-700">
-                          {mkt ?? node.currentTemp.toFixed(1)}°C
+                          {mkt ?? fmt(node.currentTemp)}°C
                         </strong>
                       </span>
                     </div>
-                    {node.buzzerActive ? (
+                    {!Number.isFinite(node.currentTemp) ? (
+                      <span className="font-semibold text-slate-400">Chưa có dữ liệu</span>
+                    ) : node.buzzerActive ? (
                       <span className="flex items-center gap-1 font-bold text-red-600">
                         <BellRing className="h-3.5 w-3.5 animate-bounce" />
-                        CÒI ĐANG KÊU
+                        {live ? (node.alarmConfirmed ? 'BÁO ĐỘNG' : 'VƯỢT NGƯỠNG') : 'CÒI ĐANG KÊU'}
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 font-semibold text-emerald-700">

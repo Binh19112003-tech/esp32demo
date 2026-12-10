@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { calcAbsHumidity, calcDewPoint } from '../utils/physics';
 import {
   AlertDelayMinutes,
   ApiExchangeLog,
@@ -43,21 +44,6 @@ function saveLittleFsQueues(nodes: EspNodeState[]) {
 
 export const PI_POSITION: [number, number, number] = [2.9, 0, -1.6];
 export const MONITOR_POSITION: [number, number, number] = [3.1, 0, 1.8];
-
-function calcDewPoint(temp: number, rh: number): number {
-  const safeRh = Math.max(1, Math.min(100, rh));
-  const a = 17.625;
-  const b = 243.04;
-  const alpha = Math.log(safeRh / 100) + (a * temp) / (b + temp);
-  return Number(((b * alpha) / (a - alpha)).toFixed(2));
-}
-
-function calcAbsHumidity(temp: number, rh: number): number {
-  const safeRh = Math.max(1, Math.min(100, rh));
-  return Number(
-    ((6.112 * Math.exp((17.67 * temp) / (temp + 243.5)) * safeRh * 2.1674) / (273.15 + temp)).toFixed(2)
-  );
-}
 
 function dist3D(a: [number, number, number], b: [number, number, number]): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);

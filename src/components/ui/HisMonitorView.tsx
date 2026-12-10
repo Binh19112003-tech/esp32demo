@@ -1,10 +1,61 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bot, Search, Sparkles, TrendingUp } from 'lucide-react';
-import { EspNodeId, EspNodeState, PiDatabaseRecord } from '../../types/simulation';
+import { EspNodeId, EspNodeState, PiDatabaseRecord, tonCua } from '../../types/simulation';
+import { ApiHistory, Buoc, getJson, POLL_MS, toRecord } from '../../live/useLiveData';
+import { fmt } from '../../utils/physics';
+import { DaySummaryPanel } from './DaySummaryPanel';
 
 interface HisMonitorViewProps {
   nodes: EspNodeState[];
   dbRecords: PiDatabaseRecord[];
+  live?: boolean;
+}
+
+type DoMin = 'Tự động' | 'Giây' | 'Phút' | 'Giờ' | 'Ngày' | 'Tháng';
+const BUOC: Record<DoMin, string> = { 'Tự động': 'auto', Giây: '1', Phút: '60', Giờ: '3600', Ngày: 'ngay', Tháng: 'thang' };
+const DO_MIN_LIVE: DoMin[] = ['Tự động', 'Giây', 'Phút', 'Giờ', 'Ngày', 'Tháng'];
+const DO_MIN_SIM: DoMin[] = ['Giây', 'Phút', 'Giờ'];   // mô phỏng: nút chỉ để minh hoạ
+const homNay = () => new Date().toLocaleDateString('sv-SE');   // YYYY-MM-DD theo giờ máy
+// Lùi n ngày trên chuỗi YYYY-MM-DD (tính theo UTC nên không lệch múi giờ)
+const truNgay = (ngay: string, n: number) =>
+  new Date(Date.parse(`${ngay}T00:00:00Z`) - n * 86400_000).toISOString().slice(0, 10);
+
+function tenBuoc(b: Buoc): string {
+  if (b === 'ngay') return 'ngày';
+  if (b === 'thang') return 'tháng';
+  if (b === 1) return 'từng bản ghi';
+  return b < 3600 ? `${b / 60} phút` : `${b / 3600} giờ`;
+}
+
+// Live: lịch sử 1 node theo mức gộp + khoảng ngày (giờ VN, server quy đổi), hỏi lại mỗi 5 s (mới nhất trước)
+function useLichSu(enabled: boolean, node: EspNodeState | undefined, doMin: DoMin, tuNgay: string, denNgay: string) {
+  const [rows, setRows] = useState<PiDatabaseRecord[]>([]);
+  const [buoc, setBuoc] = useState<Buoc | null>(null);
+  const [catBot, setCatBot] = useState(false);
+  const [loi, setLoi] = useState<string | null>(null);
+  const maNode = node?.maNode;
+  useEffect(() => {
+    if (!enabled || !node || !maNode) return;
+    let dung = false;
+    const url = `/api/records?maNode=${encodeURIComponent(maNode)}&buoc=${BUOC[doMin]}&tuNgay=${tuNgay}&denNgay=${denNgay}`;
+    const hoi = () =>
+      getJson<ApiHistory>(url)
+        .then((r) => {
+          if (dung) return;
+          setRows(r.rows.map((x) => toRecord(x, node.id, node.zone)));
+          setBuoc(r.buoc);
+          setCatBot(r.catBot);
+          setLoi(null);
+        })
+        .catch((e) => !dung && setLoi(String(e.message ?? e)));
+    hoi();
+    const id = setInterval(hoi, POLL_MS);
+    return () => {
+      dung = true;
+      clearInterval(id);
+    };
+  }, [enabled, maNode, doMin, tuNgay, denNgay]);   // node.id/zone đi theo maNode
+  return { rows, buoc, catBot, loi };
 }
 
 function SvgLineChart({
@@ -27,7 +78,15 @@ function SvgLineChart({
   const padT = 14;
   const padB = 22;
 
-  const data = values.length > 0 ? values : [0];
+  if (values.length === 0) {
+    return (
+      <div className="rounded border border-slate-200 bg-white p-2">
+        <div className="mb-1 text-[11px] font-semibold text-slate-700">{title}</div>
+        <div className="flex h-[115px] items-center justify-center text-[11px] text-slate-400">Chưa có dữ liệu trong khoảng này</div>
+      </div>
+    );
+  }
+  const data = values;
   const minVal = Math.min(...data) - 0.5;
   const maxVal = Math.max(...data) + 0.5;
   const span = Math.max(1, maxVal - minVal);
@@ -66,8 +125,8 @@ function SvgLineChart({
           <polyline fill="none" stroke={color} strokeWidth="2" points={polyline} />
         )}
 
-        {/* Dots */}
-        {pts.map((p, idx) => (
+        {/* Dots (bỏ khi nhiều điểm, SVG nặng và rối) */}
+        {pts.length <= 60 && pts.map((p, idx) => (
           <g key={idx}>
             <circle cx={p.x} cy={p.y} r="3" fill="#FFFFFF" stroke={color} strokeWidth="1.8" />
             <title>{`${p.label}: ${p.v}${unit}`}</title>
@@ -98,19 +157,48 @@ function SvgLineChart({
   );
 }
 
-export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords }) => {
+export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords, live = false }) => {
   const [selectedId, setSelectedId] = useState<EspNodeId>('esp-1');
-  const [granularity, setGranularity] = useState<'Giây' | 'Phút' | 'Giờ'>('Giây');
+  const [granularity, setGranularity] = useState<DoMin>(live ? 'Tự động' : 'Giây');
+  const [tuNgay, setTuNgay] = useState(homNay);
+  const [denNgay, setDenNgay] = useState(homNay);
+  const [daChonNgay, setDaChonNgay] = useState(false);   // người dùng đã tự chọn khoảng ngày
 
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? nodes[0];
+  const lichSu = useLichSu(live, selectedNode, granularity, tuNgay, denNgay);
+
+  // Live: mở ra là thấy ngay ngày có dữ liệu gần nhất của node (server báo ngayCuoi)
+  const ngayCuoi = selectedNode?.ngayCuoi ?? null;
+  const ngayDau = selectedNode?.ngayDau ?? null;
+  useEffect(() => setDaChonNgay(false), [selectedId]);
+  useEffect(() => {
+    if (live && !daChonNgay && ngayCuoi) {
+      setTuNgay(ngayCuoi);
+      setDenNgay(ngayCuoi);
+    }
+  }, [live, daChonNgay, ngayCuoi]);
+  const chonKhoang = (tu: string, den: string) => {
+    setDaChonNgay(true);
+    setTuNgay(tu);
+    setDenNgay(den);
+  };
+  const moc = ngayCuoi ?? homNay();   // các nút 7/30 ngày tính lùi từ ngày có dữ liệu gần nhất
+  const nutNhanh: [string, string, string][] = [
+    ['Mới nhất', moc, moc],
+    ['Hôm nay', homNay(), homNay()],
+    ['7 ngày', truNgay(moc, 6), moc],
+    ['30 ngày', truNgay(moc, 29), moc],
+    ...(ngayDau && ngayCuoi ? [['Toàn bộ', ngayDau, ngayCuoi] as [string, string, string]] : []),
+  ];
 
   const nodeRecords = useMemo(() => {
-    return dbRecords.filter((r) => r.nodeId === selectedId);
-  }, [dbRecords, selectedId]);
+    return live ? lichSu.rows : dbRecords.filter((r) => r.nodeId === selectedId);
+  }, [live, lichSu.rows, dbRecords, selectedId]);
 
   const chartPoints = useMemo(() => {
-    const ordered = [...nodeRecords].reverse().slice(-24);
+    const ordered = live ? [...nodeRecords].reverse() : [...nodeRecords].reverse().slice(-24);
     if (ordered.length === 0) {
+      if (live) return { temps: [], rhs: [], labels: [] };   // Live: không vẽ số giả
       return {
         temps: [selectedNode.currentTemp],
         rhs: [selectedNode.currentRh],
@@ -122,7 +210,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
       rhs: ordered.map((r) => r.avgRh),
       labels: ordered.map((r) => r.receivedAt),
     };
-  }, [nodeRecords, selectedNode]);
+  }, [nodeRecords, selectedNode, live]);
 
   const todayStr = new Date().toLocaleDateString('vi-VN');
 
@@ -180,10 +268,18 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {nodes.map((n) => {
-                  const latest = dbRecords.find((r) => r.nodeId === n.id);
+                  const latest = live ? undefined : dbRecords.find((r) => r.nodeId === n.id);
+                  const lanCuoi = live
+                    ? n.lastAckTime
+                      ? new Date(n.lastAckTime).toLocaleString('vi-VN', { hour12: false })
+                      : 'Chưa có dữ liệu'
+                    : latest
+                      ? `${todayStr} ${latest.receivedAt}`
+                      : 'Đang chờ...';
                   const active = n.id === selectedId;
-                  const outOfRange =
-                    n.currentTemp < n.tempRange[0] ||
+                  const outOfRange = live
+                    ? n.softWarning   // Live: cờ vượt ngưỡng do server tính
+                    : n.currentTemp < n.tempRange[0] ||
                     n.currentTemp > n.tempRange[1] ||
                     n.currentRh < n.rhRange[0] ||
                     n.currentRh > n.rhRange[1];
@@ -197,11 +293,13 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                             cls: 'bg-amber-50 text-amber-700 border-amber-200',
                           }
                         : {
-                            label: `Offline (Flash: ${n.flashQueue.length})`,
+                            label: `Offline (Flash: ${tonCua(n)})`,
                             cls: 'bg-rose-50 text-rose-700 border-rose-200',
                           };
 
-                  const healthBadge = n.physicsAlert
+                  const healthBadge = live && n.alarmConfirmed
+                    ? { label: 'BÁO ĐỘNG', cls: 'bg-red-600 font-bold text-white' }   // firmware báo động (Eq. 5)
+                    : n.physicsAlert
                     ? { label: 'Lỗi vật lý', cls: 'bg-rose-100 text-rose-800' }
                     : n.faultMode === 'heater_stuck'
                       ? { label: 'Kẹt Heater', cls: 'bg-rose-100 text-rose-800' }
@@ -228,9 +326,9 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                       </td>
                       <td className="px-2 py-2 font-mono">
                         <div className={outOfRange ? 'font-bold text-rose-600' : 'text-slate-800'}>
-                          {n.currentTemp.toFixed(1)} °C
+                          {fmt(n.currentTemp)} °C
                         </div>
-                        <div className="text-[11px] text-slate-600">{n.currentRh.toFixed(1)} %</div>
+                        <div className="text-[11px] text-slate-600">{fmt(n.currentRh)} %</div>
                       </td>
                       <td className="px-2 py-2">
                         <div className="flex flex-col gap-1">
@@ -247,7 +345,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                         </div>
                       </td>
                       <td className="px-2 py-2 font-mono text-[10px] text-slate-500">
-                        {latest ? `${todayStr} ${latest.receivedAt}` : 'Đang chờ...'}
+                        {lanCuoi}
                       </td>
                     </tr>
                   );
@@ -274,8 +372,19 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
               </ul>
             </div>
 
-            {/* Integrated Gemini AI: Alerts, Trend Prediction & CAPA */}
-            <GeminiAiDashboardCard selectedNode={selectedNode} allNodes={nodes} nodeRecords={nodeRecords} />
+            {/* Live: các ngày có dữ liệu + độ đầy đủ; bấm 1 ngày để xem trên biểu đồ */}
+            {live && selectedNode && (
+              <DaySummaryPanel
+                maNode={selectedNode.maNode}
+                ngayDangXem={tuNgay === denNgay ? tuNgay : null}
+                onChonNgay={(ngay) => chonKhoang(ngay, ngay)}
+              />
+            )}
+
+            {/* Integrated Gemini AI: Alerts, Trend Prediction & CAPA (ẩn ở Live: đang gọi Gemini cloud) */}
+            {!live && (
+              <GeminiAiDashboardCard selectedNode={selectedNode} allNodes={nodes} nodeRecords={nodeRecords} />
+            )}
           </div>
 
           {/* Right: BIỂU ĐỒ + LỊCH SỬ ĐO */}
@@ -287,18 +396,33 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                   BIỂU ĐỒ - {selectedNode.maNode}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
-                    Từ ngày: {todayStr}
-                  </span>
-                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
-                    Đến ngày: {todayStr}
-                  </span>
-                  <button className="flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-slate-700 hover:bg-slate-50">
-                    <Search className="h-3 w-3" />
-                    Tìm kiếm
-                  </button>
+                  {live ? (
+                    <>
+                      <label className="flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                        Từ ngày:
+                        <input type="date" value={tuNgay} max={denNgay} onChange={(e) => e.target.value && chonKhoang(e.target.value, denNgay)} className="bg-transparent outline-none" />
+                      </label>
+                      <label className="flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                        Đến ngày:
+                        <input type="date" value={denNgay} min={tuNgay} onChange={(e) => e.target.value && chonKhoang(tuNgay, e.target.value)} className="bg-transparent outline-none" />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                        Từ ngày: {todayStr}
+                      </span>
+                      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                        Đến ngày: {todayStr}
+                      </span>
+                      <button className="flex items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-slate-700 hover:bg-slate-50">
+                        <Search className="h-3 w-3" />
+                        Tìm kiếm
+                      </button>
+                    </>
+                  )}
                   <div className="ml-1 flex rounded border border-slate-200">
-                    {(['Giây', 'Phút', 'Giờ'] as const).map((g) => (
+                    {(live ? DO_MIN_LIVE : DO_MIN_SIM).map((g) => (
                       <button
                         key={g}
                         onClick={() => setGranularity(g)}
@@ -312,6 +436,40 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                   </div>
                 </div>
               </div>
+
+              {live && (
+                <div className="mb-2 flex flex-wrap items-center gap-1 text-[10px]">
+                  {nutNhanh.map(([nhan, tu, den]) => (
+                    <button
+                      key={nhan}
+                      onClick={() => chonKhoang(tu, den)}
+                      className={`rounded border px-1.5 py-0.5 font-semibold ${
+                        tuNgay === tu && denNgay === den
+                          ? 'border-sky-600 bg-sky-50 text-sky-700'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {nhan}
+                    </button>
+                  ))}
+                  {ngayDau && ngayCuoi && (
+                    <span className="ml-1 text-slate-400">
+                      Dữ liệu có từ {ngayDau} đến {ngayCuoi}
+                    </span>
+                  )}
+                  {lichSu.buoc !== null && (
+                    <span className="ml-auto text-slate-500">
+                      Gộp: <b>{tenBuoc(lichSu.buoc)}</b>
+                      {granularity === 'Tự động' && ' (server tự chọn)'}
+                    </span>
+                  )}
+                  {lichSu.catBot && (
+                    <span className="w-full text-amber-700">
+                      Khoảng quá dài cho mức gộp này, phần cũ bị cắt. Chọn "Tự động" hoặc mức gộp lớn hơn.
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <SvgLineChart
@@ -337,7 +495,13 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                 <span className="text-xs font-bold uppercase text-slate-700">
                   LỊCH SỬ ĐO - {selectedNode.maNode}
                 </span>
-                <span className="text-[11px] text-slate-400">{nodeRecords.length} bản ghi</span>
+                <span className={`text-[11px] ${lichSu.loi && live ? 'text-rose-600' : 'text-slate-400'}`}>
+                  {live && lichSu.loi
+                    ? lichSu.loi
+                    : live && lichSu.buoc !== null && lichSu.buoc !== 1
+                      ? `${nodeRecords.length} nhóm (TB/min/max theo ${tenBuoc(lichSu.buoc)})`
+                      : `${nodeRecords.length} bản ghi`}
+                </span>
               </div>
               <div className="flex-1 overflow-y-auto">
                 <table className="w-full text-left text-xs">
@@ -359,9 +523,19 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                       nodeRecords.map((r, idx) => (
                         <tr key={`${r.id}-his-${idx}`} className="hover:bg-slate-50">
                           <td className="px-2 py-1.5 text-slate-600">
-                            {todayStr} {r.receivedAt}
+                            {live ? r.thoiGianApi : `${todayStr} ${r.receivedAt}`}
+                            {live && r.routeLabel.startsWith('Gửi bù') && (
+                              <span className="ml-1 rounded bg-amber-100 px-1 font-sans text-[9px] text-amber-800">gửi bù</span>
+                            )}
                           </td>
-                          <td className="px-2 py-1.5 text-slate-800">{r.avgTemp.toFixed(1)} °C</td>
+                          <td className="px-2 py-1.5 text-slate-800">
+                            {r.avgTemp.toFixed(1)} °C
+                            {live && r.maxTemp > r.minTemp && (
+                              <span className="ml-1 text-[10px] text-slate-400">
+                                ({r.minTemp.toFixed(1)}–{r.maxTemp.toFixed(1)})
+                              </span>
+                            )}
+                          </td>
                           <td className="px-2 py-1.5 text-slate-800">{r.avgRh.toFixed(1)} %</td>
                         </tr>
                       ))

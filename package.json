@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "python server/main.py serve",
+    "check:server": "python server/check.py",
+    "seed": "python server/main.py import-csv data/IOT_DoMoiTruong_202612091358.csv"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.3",
