@@ -52,6 +52,13 @@ function calcDewPoint(temp: number, rh: number): number {
   return Number(((b * alpha) / (a - alpha)).toFixed(2));
 }
 
+function calcAbsHumidity(temp: number, rh: number): number {
+  const safeRh = Math.max(1, Math.min(100, rh));
+  return Number(
+    ((6.112 * Math.exp((17.67 * temp) / (temp + 243.5)) * safeRh * 2.1674) / (273.15 + temp)).toFixed(2)
+  );
+}
+
 function dist3D(a: [number, number, number], b: [number, number, number]): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
@@ -80,6 +87,7 @@ const INITIAL_NODES: EspNodeState[] = [
     currentTemp: 6.1,
     currentRh: 32.5,
     dewPoint: calcDewPoint(6.1, 32.5),
+    absHumidity: calcAbsHumidity(6.1, 32.5),
     samples: [],
     flashQueue: [],
     directOnline: true,
@@ -98,6 +106,8 @@ const INITIAL_NODES: EspNodeState[] = [
     excursionSeconds: 0,
     softWarning: false,
     alarmConfirmed: false,
+    offlineSeconds: 0,
+    softApActive: false,
   },
   {
     id: 'esp-2',
@@ -113,6 +123,7 @@ const INITIAL_NODES: EspNodeState[] = [
     currentTemp: 6.0,
     currentRh: 33.0,
     dewPoint: calcDewPoint(6.0, 33.0),
+    absHumidity: calcAbsHumidity(6.0, 33.0),
     samples: [],
     flashQueue: [],
     directOnline: true,
@@ -131,6 +142,8 @@ const INITIAL_NODES: EspNodeState[] = [
     excursionSeconds: 0,
     softWarning: false,
     alarmConfirmed: false,
+    offlineSeconds: 0,
+    softApActive: false,
   },
   {
     id: 'esp-3',
@@ -146,6 +159,7 @@ const INITIAL_NODES: EspNodeState[] = [
     currentTemp: 21.4,
     currentRh: 48.0,
     dewPoint: calcDewPoint(21.4, 48.0),
+    absHumidity: calcAbsHumidity(21.4, 48.0),
     samples: [],
     flashQueue: [],
     directOnline: true,
@@ -164,6 +178,8 @@ const INITIAL_NODES: EspNodeState[] = [
     excursionSeconds: 0,
     softWarning: false,
     alarmConfirmed: false,
+    offlineSeconds: 0,
+    softApActive: false,
   },
 ];
 
@@ -203,7 +219,7 @@ export function useSimulationEngine() {
     }));
   });
   const [piOnline, setPiOnline] = useState(true);
-  const [sensorProfile, setSensorProfile] = useState<'DHT11' | 'SHT45'>('DHT11');
+  const [sensorProfile, setSensorProfile] = useState<'DHT11' | 'SHT31'>('DHT11');
   const [powerMode, setPowerMode] = useState<PowerMode>('ac');
   const [flashInterval, setFlashInterval] = useState<FlashInterval>('10s');
   const [alertDelayMinutes, setAlertDelayMinutes] = useState<AlertDelayMinutes>(5);
@@ -271,6 +287,9 @@ export function useSimulationEngine() {
 
   const backfillRef = useRef(backfillTimer);
   backfillRef.current = backfillTimer;
+
+  const autoHeaterTriggeredRef = useRef(false);
+  const runHeaterTestRef = useRef<(id: EspNodeId) => void>(() => {});
 
   // Persist LittleFS queues across power cuts & browser reloads
   useEffect(() => {
@@ -385,11 +404,14 @@ export function useSimulationEngine() {
         }
 
         let dew = calcDewPoint(nextTemp, nextRh);
+        const nextAh = calcAbsHumidity(nextTemp, nextRh);
         let physicsAlert = false;
 
         if (node.faultMode === 'physics_error') {
-          // Physically impossible: Dew point higher than ambient temperature
+          // Physically impossible: Dew point higher than ambient temperature or |ΔAH| jump
           dew = Number((nextTemp + 3.8).toFixed(2));
+          physicsAlert = true;
+        } else if (Math.abs(nextAh - node.absHumidity) > 5.0 && !node.doorOpen && !node.heaterTesting) {
           physicsAlert = true;
         }
 
@@ -399,25 +421,31 @@ export function useSimulationEngine() {
           nextRh < node.rhRange[0] ||
           nextRh > node.rhRange[1];
 
-        // Alert Delay (Debounce) anti-false-alarm logic
+        // Alert Delay (Debounce) + Cooling-Recovery Slope (Eq. 5: door=CLOSED && dT/dt >= 0)
         const delayThresholdSec = alertDelayRef.current * 60;
-        let nextExcursionSec = outOfThreshold ? node.excursionSeconds + 10 : 0;
+        const nextExcursionSec = outOfThreshold ? node.excursionSeconds + 10 : 0;
+        const closedAndNotCooling =
+          !node.doorOpen && node.excursionSeconds > 0 && nextTemp >= node.currentTemp + 0.05;
         let nextSoftWarning = false;
         let nextAlarmConfirmed = false;
 
         if (outOfThreshold) {
-          if (nextExcursionSec >= delayThresholdSec) {
+          if (nextExcursionSec >= delayThresholdSec || closedAndNotCooling) {
             nextAlarmConfirmed = true;
             if (!node.alarmConfirmed) {
               pushLog(
                 node.maNode,
                 'error',
-                `CẢNH BÁO THẬT: Vượt ngưỡng liên tục ≥ ${alertDelayRef.current} phút (${nextTemp}°C)! Kích hoạt còi & báo động.`
+                closedAndNotCooling
+                  ? `CẢNH BÁO THẬT (dT/dt ≥ 0): Cửa đã đóng nhưng nhiệt không giảm (${nextTemp}°C)!`
+                  : `CẢNH BÁO THẬT: Vượt ngưỡng liên tục ≥ ${alertDelayRef.current} phút (${nextTemp}°C)! Kích hoạt còi & báo động.`
               );
               pushAudit(
                 'ALARM_CONFIRMED',
                 node.maNode,
-                `Vượt ngưỡng liên tục ${alertDelayRef.current} phút (${nextTemp}°C).`
+                closedAndNotCooling
+                  ? `Đóng cửa nhưng dT/dt ≥ 0 (${nextTemp}°C).`
+                  : `Vượt ngưỡng liên tục ${alertDelayRef.current} phút (${nextTemp}°C).`
               );
             }
           } else {
@@ -428,6 +456,17 @@ export function useSimulationEngine() {
             node.maNode,
             'ack',
             `Nhiệt độ về ngưỡng an toàn (${nextTemp}°C) trước độ trễ ${alertDelayRef.current}p → Đã chặn báo giả (False Alarm).`
+          );
+        }
+
+        // Auto-Fallback SoftAP after >30s offline
+        const nextOfflineSec = route === 'offline' ? node.offlineSeconds + 10 : 0;
+        const nextSoftAp = nextOfflineSec >= 30;
+        if (nextSoftAp && !node.softApActive) {
+          pushLog(
+            node.maNode,
+            'warn',
+            `Mất mạng > 30s → Tự bật Auto-Fallback SoftAP (${node.maNode}_RESCUE_AP) phục vụ xem tại chỗ!`
           );
         }
 
@@ -466,6 +505,7 @@ export function useSimulationEngine() {
           currentTemp: nextTemp,
           currentRh: nextRh,
           dewPoint: dew,
+          absHumidity: nextAh,
           samples: isFlushTick ? [] : nextSamples,
           flashQueue: nextQueue,
           activeRoute: route,
@@ -473,20 +513,31 @@ export function useSimulationEngine() {
           excursionSeconds: nextExcursionSec,
           softWarning: nextSoftWarning,
           alarmConfirmed: nextAlarmConfirmed,
+          offlineSeconds: nextOfflineSec,
+          softApActive: nextSoftAp,
           buzzerActive: nextAlarmConfirmed || physicsAlert,
           physicsAlert,
           heartbeatCount: isFlushTick ? node.heartbeatCount + 1 : node.heartbeatCount,
         };
       });
 
-      // Tầng 2: Cross-check Node 1 & Node 2 in Kho Thuốc Lạnh
+      // Tầng 2: Cross-check Node 1 & Node 2 in Kho Thuốc Lạnh -> Auto trigger Heater Test
       const n1 = updated.find((n) => n.id === 'esp-1');
       const n2 = updated.find((n) => n.id === 'esp-2');
       if (n1 && n2) {
         const diffT = Math.abs(n1.currentTemp - n2.currentTemp);
         const diffRh = Math.abs(n1.currentRh - n2.currentRh);
         if (diffT > 1.0 || diffRh > 4.5) {
-          anyCrossCheckError = `Kiểm tra chéo Kho Thuốc: ΔT = ${diffT.toFixed(2)}°C, ΔRH = ${diffRh.toFixed(1)}% (Vượt > 2x sai số cho phép!)`;
+          anyCrossCheckError = `Kiểm tra chéo Kho Thuốc: ΔT = ${diffT.toFixed(2)}°C, ΔRH = ${diffRh.toFixed(1)}% (Vượt > 2x sai số → Tự kích hoạt Heater Test!)`;
+          if (!autoHeaterTriggeredRef.current && !n1.heaterTesting && !n2.heaterTesting) {
+            autoHeaterTriggeredRef.current = true;
+            setTimeout(() => {
+              runHeaterTestRef.current('esp-1');
+              runHeaterTestRef.current('esp-2');
+            }, 200);
+          }
+        } else {
+          autoHeaterTriggeredRef.current = false;
         }
       }
       setCrossCheckAlert(anyCrossCheckError);
@@ -727,7 +778,7 @@ export function useSimulationEngine() {
             : n
         )
       );
-      pushLog(id.toUpperCase(), 'info', 'Bật SHT45 Internal Heater (3s) để tự kiểm tra sức khỏe cảm biến...');
+      pushLog(id.toUpperCase(), 'info', 'Bật SHT31 Internal Heater (3s) để tự kiểm tra sức khỏe cảm biến...');
 
       setTimeout(() => {
         setNodes((prev) =>
@@ -753,6 +804,8 @@ export function useSimulationEngine() {
     },
     [pushLog]
   );
+
+  runHeaterTestRef.current = runHeaterTest;
 
   const changePowerMode = useCallback(
     (mode: PowerMode) => {
@@ -1045,7 +1098,7 @@ export function useSimulationEngine() {
     toggleDirectOnline,
     togglePiOnline,
     sensorProfile,
-    changeSensorProfile: (profile: 'DHT11' | 'SHT45') => {
+    changeSensorProfile: (profile: 'DHT11' | 'SHT31') => {
       setSensorProfile(profile);
       setNodes((prev) =>
         prev.map((n) => ({
@@ -1059,7 +1112,7 @@ export function useSimulationEngine() {
       const detail =
         profile === 'DHT11'
           ? 'Chuyển sang cảm biến DHT11 (±2.0°C, ±5% RH — cấu hình chạy thực tế).'
-          : 'Chuyển sang cảm biến SHT45 (±0.1°C, ±1% RH — hỗ trợ Heater Self-Test).';
+          : 'Chuyển sang cảm biến SHT31 (±0.2°C, ±2% RH — hỗ trợ Heater Self-Test).';
       pushLog('SYSTEM', 'info', detail);
       pushAudit('SENSOR_PROFILE', 'ALL-NODES', detail);
     },

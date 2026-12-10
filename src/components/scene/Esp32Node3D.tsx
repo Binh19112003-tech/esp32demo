@@ -216,7 +216,9 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
               {/* Footer WiFi + API/Flash Status */}
               <div className="px-3 pt-1">
                 <div className="font-mono text-xs text-lime-400">
-                  WiFi: {isOffline ? 'MAT KET NOI' : `192.168.1.${100 + Number(node.maNode.slice(-1))}`}
+                  {node.softApActive
+                    ? `AP: ${node.maNode}_RESCUE_AP`
+                    : `WiFi: ${isOffline ? 'MAT KET NOI' : `192.168.1.${100 + Number(node.maNode.slice(-1))}`}`}
                 </div>
                 <div
                   className={`mt-1 text-lg font-bold ${
@@ -380,7 +382,9 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
             </div>
           ) : isOffline ? (
             <div className="mt-0.5 text-[9px] font-semibold text-red-600">
-              📡 Dò tìm mạng & Lưu Flash
+              {node.softApActive
+                ? `📶 SoftAP: ${node.maNode}_RESCUE_AP`
+                : '📡 Dò tìm mạng & Lưu Flash'}
             </div>
           ) : null}
           {powerMode === 'ups' && (

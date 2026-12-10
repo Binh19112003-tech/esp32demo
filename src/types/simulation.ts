@@ -62,7 +62,7 @@ export interface EspNodeState {
   maNode: 'ESP01' | 'ESP02' | 'ESP03';
   name: string;
   zone: string;
-  sensorModel: 'DHT11' | 'SHT45' | 'SHT31-D' | 'SHT4x';
+  sensorModel: 'DHT11' | 'SHT31' | 'SHT45' | 'SHT31-D' | 'SHT4x';
   position: [number, number, number];
   baseTemp: number;
   baseRh: number;
@@ -71,6 +71,7 @@ export interface EspNodeState {
   currentTemp: number;
   currentRh: number;
   dewPoint: number;
+  absHumidity: number;
   samples: SensorSample[];
   flashQueue: FlashRecord[];
   directOnline: boolean;
@@ -89,6 +90,8 @@ export interface EspNodeState {
   excursionSeconds: number;
   softWarning: boolean;
   alarmConfirmed: boolean;
+  offlineSeconds: number;
+  softApActive: boolean;
 }
 
 export interface PiDatabaseRecord {

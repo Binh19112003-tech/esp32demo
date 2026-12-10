@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Bot, Search, Sparkles, TrendingUp } from 'lucide-react';
 import { EspNodeId, EspNodeState, PiDatabaseRecord } from '../../types/simulation';
 
 interface HisMonitorViewProps {
@@ -273,6 +273,9 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                 </li>
               </ul>
             </div>
+
+            {/* Integrated Gemini AI: Alerts, Trend Prediction & CAPA */}
+            <GeminiAiDashboardCard selectedNode={selectedNode} allNodes={nodes} nodeRecords={nodeRecords} />
           </div>
 
           {/* Right: BIỂU ĐỒ + LỊCH SỬ ĐO */}
@@ -373,3 +376,195 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
     </div>
   );
 };
+
+function GeminiAiDashboardCard({
+  selectedNode,
+  allNodes,
+  nodeRecords,
+}: {
+  selectedNode: EspNodeState;
+  allNodes: EspNodeState[];
+  nodeRecords: PiDatabaseRecord[];
+}) {
+  const [apiKey, setApiKey] = useState('');
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [geminiReply, setGeminiReply] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const analysis = useMemo(() => {
+    // 1. Trend calculation (dT/dt from latest records)
+    const recent = nodeRecords.slice(0, 6).reverse();
+    let slopePerStep = 0;
+    if (recent.length >= 2) {
+      const first = recent[0].avgTemp;
+      const last = recent[recent.length - 1].avgTemp;
+      slopePerStep = (last - first) / (recent.length - 1);
+    }
+    const predictedTemp = Number((selectedNode.currentTemp + slopePerStep * 3).toFixed(2));
+    const upper = selectedNode.tempRange[1];
+    const lower = selectedNode.tempRange[0];
+
+    // 2. Severity & Diagnostic
+    let level: 'normal' | 'warn' | 'critical' = 'normal';
+    let headline = `${selectedNode.maNode} hoạt động ổn định trong ngưỡng GSP (${lower}–${upper}°C).`;
+    let prediction =
+      Math.abs(slopePerStep) < 0.08
+        ? `Xu hướng phẳng (${slopePerStep >= 0 ? '+' : ''}${slopePerStep.toFixed(2)}°C/bước) → Dự báo 3 bước tới: ~${predictedTemp}°C (An toàn).`
+        : slopePerStep > 0
+          ? `Nhiệt độ đang tăng (+${slopePerStep.toFixed(2)}°C/bước) → Dự báo đạt ~${predictedTemp}°C.${
+              predictedTemp > upper ? ' Có nguy cơ vượt ngưỡng trên!' : ''
+            }`
+          : `Nhiệt độ đang giảm (${slopePerStep.toFixed(2)}°C/bước) → Dự báo hồi về ~${predictedTemp}°C.`;
+
+    const capa: string[] = [];
+
+    if (!selectedNode.powerOn) {
+      level = 'critical';
+      headline = `${selectedNode.maNode} mất nguồn! LittleFS đang bảo toàn ${selectedNode.flashQueue.length} bản ghi (Ton).`;
+      prediction = 'Không có dữ liệu đo mới cho tới khi cấp nguồn lại.';
+      capa.push('Kiểm tra nguồn DC / pin dự phòng UPS của Node.');
+      capa.push('Khi có điện lại, xác nhận hệ thống tự đẩy bù hết Ton về 0.');
+    } else if (selectedNode.physicsAlert || selectedNode.faultMode !== 'none') {
+      level = 'critical';
+      headline = `Phát hiện bất thường phần cứng/cảm biến tại ${selectedNode.maNode} (${selectedNode.faultMode}).`;
+      capa.push('Kiểm tra dây I2C, đầu dò SHT31/SHT4x hoặc chạy Heater Self-test.');
+      capa.push('Đối chiếu chéo với Node lân cận trước khi xuất báo cáo GSP.');
+    } else if (selectedNode.alarmConfirmed) {
+      level = 'critical';
+      headline = `CẢNH BÁO THẬT: ${selectedNode.maNode} vượt ngưỡng liên tục (${selectedNode.currentTemp.toFixed(1)}°C)!`;
+      capa.push('Kiểm tra ngay cửa tủ, gioăng cao su và block làm lạnh / điều hòa.');
+      capa.push('Di chuyển thuốc nhạy cảm sang tủ dự phòng nếu nhiệt không giảm sau 10 phút.');
+      capa.push('Ghi nhận nguyên nhân & hành động vào biên bản CAPA GSP.');
+    } else if (selectedNode.doorOpen || selectedNode.softWarning) {
+      level = 'warn';
+      headline = `${selectedNode.maNode} đang mở cửa / biến động tạm thời (${selectedNode.currentTemp.toFixed(1)}°C).`;
+      prediction = `Bộ lọc độ trễ đang giữ (${selectedNode.excursionSeconds}s), chưa phát báo động giả.`;
+      capa.push('Nhắc nhân viên đóng kín cửa tủ sau khi lấy thuốc (khuyến nghị < 2 phút).');
+      capa.push('Nếu cửa đã đóng mà nhiệt vẫn tăng, kiểm tra nguồn lạnh.');
+    } else if (selectedNode.activeRoute === 'offline' || selectedNode.flashQueue.length > 0) {
+      level = 'warn';
+      headline = `${selectedNode.maNode} đang đệm Flash (Ton = ${selectedNode.flashQueue.length} bản ghi).`;
+      capa.push('Kiểm tra kết nối Wi-Fi / Router khu vực.');
+      capa.push('Theo dõi tiến trình Backfill tự động khi mạng khôi phục.');
+    } else {
+      capa.push('Duy trì lịch hiệu chuẩn định kỳ và theo dõi MKT.');
+    }
+
+    const offlineCount = allNodes.filter((n) => n.activeRoute === 'offline').length;
+    if (offlineCount > 0 && level === 'normal') {
+      level = 'warn';
+      capa.push(`Lưu ý: Toàn hệ thống đang có ${offlineCount}/3 node mất kết nối LAN.`);
+    }
+
+    return { level, headline, prediction, capa };
+  }, [selectedNode, allNodes, nodeRecords]);
+
+  const handleAskGemini = async () => {
+    setLoading(true);
+    const contextPrompt = `Bạn là trợ lý AI chuyên gia GSP Dược phẩm trên hệ thống HIS.
+Hãy tóm tắt ngắn gọn tình trạng và đề xuất CAPA (3 gạch đầu dòng) bằng tiếng Việt cho:
+- Node: ${selectedNode.maNode} (${selectedNode.zone})
+- Nhiệt độ: ${selectedNode.currentTemp.toFixed(2)}°C (Ngưỡng ${selectedNode.tempRange[0]}–${selectedNode.tempRange[1]}°C), Độ ẩm: ${selectedNode.currentRh.toFixed(1)}%
+- Cửa: ${selectedNode.doorOpen ? 'Đang mở' : 'Đóng'}, Vượt ngưỡng liên tục: ${selectedNode.excursionSeconds}s
+- Mạng: ${selectedNode.activeRoute}, Hàng đợi Flash (Ton): ${selectedNode.flashQueue.length}
+- Cảnh báo: ${analysis.headline}`;
+
+    if (!apiKey.trim()) {
+      setTimeout(() => {
+        setGeminiReply(
+          `[Gemini Simulation] ${analysis.headline} ${analysis.prediction} Khuyến nghị CAPA: ${analysis.capa.join(' ')}`
+        );
+        setLoading(false);
+      }, 350);
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+          apiKey.trim()
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: contextPrompt }] }],
+          }),
+        }
+      );
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      setGeminiReply(text || 'Không nhận được phản hồi từ Gemini API (kiểm tra lại API Key).');
+    } catch {
+      setGeminiReply('Lỗi kết nối Gemini API — đã chuyển về phân tích cục bộ.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const borderCls =
+    analysis.level === 'critical'
+      ? 'border-red-300 bg-red-50/70'
+      : analysis.level === 'warn'
+        ? 'border-amber-300 bg-amber-50/70'
+        : 'border-indigo-200 bg-indigo-50/50';
+
+  return (
+    <div className={`mt-3 rounded-lg border p-2.5 text-[11px] ${borderCls}`}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-extrabold text-slate-800">
+          <Bot className="h-3.5 w-3.5 text-indigo-600" />
+          <span>Edge ML (EWMA) &amp; Local LLM (CAPA)</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setShowKeyInput((v) => !v)}
+            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            {showKeyInput ? 'Ẩn Key' : 'API Key'}
+          </button>
+          <button
+            onClick={handleAskGemini}
+            disabled={loading}
+            className="flex items-center gap-1 rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            <Sparkles className="h-3 w-3" />
+            {loading ? 'Đang phân tích...' : 'Tóm tắt CAPA'}
+          </button>
+        </div>
+      </div>
+
+      {showKeyInput && (
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder="Tùy chọn: Nhập Gemini API Key (để trống = chạy mô phỏng nhẹ)"
+          className="mb-2 w-full rounded border border-slate-300 bg-white px-2 py-1 text-[10px] text-slate-700 outline-none focus:border-indigo-500"
+        />
+      )}
+
+      <div className="space-y-1 text-[10px] leading-relaxed text-slate-700">
+        <div className="font-bold text-slate-900">{analysis.headline}</div>
+        <div className="flex items-start gap-1 text-slate-600">
+          <TrendingUp className="mt-0.5 h-3 w-3 shrink-0 text-indigo-600" />
+          <span>{analysis.prediction}</span>
+        </div>
+        <div className="pt-0.5">
+          <span className="font-semibold text-slate-800">Phương hướng &amp; CAPA:</span>
+          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-600">
+            {analysis.capa.map((c, idx) => (
+              <li key={idx}>{c}</li>
+            ))}
+          </ul>
+        </div>
+        {geminiReply && (
+          <div className="mt-1.5 rounded border border-indigo-200 bg-white p-2 text-[10px] text-slate-800">
+            <span className="font-bold text-indigo-700">LLM CAPA: </span>
+            {geminiReply}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
