@@ -1,6 +1,7 @@
 import React from 'react';
 import { Edges, Html } from '@react-three/drei';
 import { EspNodeState } from '../../types/simulation';
+import { fmt } from '../../utils/physics';
 
 interface Monitor3DProps {
   position: [number, number, number];
@@ -88,8 +89,8 @@ export const Monitor3D: React.FC<Monitor3DProps> = ({
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-baseline justify-between font-mono text-xs">
-                    <span className="font-bold text-sky-700">{n.currentTemp.toFixed(1)}°C</span>
-                    <span className="font-semibold text-teal-700">{n.currentRh.toFixed(1)}%</span>
+                    <span className="font-bold text-sky-700">{fmt(n.currentTemp, 1)}°C</span>
+                    <span className="font-semibold text-teal-700">{fmt(n.currentRh, 1)}%</span>
                   </div>
                 </div>
               ))}

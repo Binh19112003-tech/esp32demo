@@ -1,4 +1,5 @@
 import { AuditEntry, EspNodeState, PiDatabaseRecord } from '../types/simulation';
+import { fmt } from './physics';
 
 /**
  * Mean Kinetic Temperature (MKT) per WHO TRS 961 / USP <1079>
@@ -41,17 +42,18 @@ export function exportGspCsv(
   lines.push('Node,Khu vuc,Cam bien,MKT (C),Nhiet do hien tai (C),Do am (%),Nguong GSP (C),Trang thai');
   for (const n of nodes) {
     const nodeTemps = dbRecords.filter((r) => r.nodeId === n.id).map((r) => r.avgTemp);
-    const mkt = calcMKT(nodeTemps.length > 0 ? nodeTemps : [n.currentTemp]);
+    // Live: MKT do server tính (24 h); Mô phỏng: tính từ bản ghi mô phỏng
+    const mkt = n.mkt !== undefined ? n.mkt : calcMKT(nodeTemps.length > 0 ? nodeTemps : [n.currentTemp]);
     lines.push(
       [
         n.name,
         n.zone,
         n.sensorModel,
-        mkt ?? n.currentTemp.toFixed(2),
-        n.currentTemp.toFixed(2),
-        n.currentRh.toFixed(1),
+        mkt ?? fmt(n.currentTemp, 2),
+        fmt(n.currentTemp, 2),
+        fmt(n.currentRh),
         `${n.tempRange[0]} - ${n.tempRange[1]}`,
-        n.buzzerActive ? 'VUOT NGUONG' : 'DAT CHUAN',
+        !Number.isFinite(n.currentTemp) ? 'CHUA CO DU LIEU' : n.buzzerActive ? 'VUOT NGUONG' : 'DAT CHUAN',
       ]
         .map(escapeCsv)
         .join(',')
@@ -111,15 +113,16 @@ export function exportGspPdfPrint(
   const summaryRows = nodes
     .map((n) => {
       const nodeTemps = dbRecords.filter((r) => r.nodeId === n.id).map((r) => r.avgTemp);
-      const mkt = calcMKT(nodeTemps.length > 0 ? nodeTemps : [n.currentTemp]);
+      // Live: MKT do server tính (24 h); Mô phỏng: tính từ bản ghi mô phỏng
+      const mkt = n.mkt !== undefined ? n.mkt : calcMKT(nodeTemps.length > 0 ? nodeTemps : [n.currentTemp]);
       return `
         <tr>
           <td><strong>${n.name}</strong><br/><small>${n.zone}</small></td>
           <td>${n.sensorModel}</td>
-          <td><strong>${mkt ?? n.currentTemp.toFixed(2)} °C</strong></td>
-          <td>${n.currentTemp.toFixed(2)} °C / ${n.currentRh.toFixed(1)}%</td>
+          <td><strong>${mkt ?? fmt(n.currentTemp, 2)} °C</strong></td>
+          <td>${fmt(n.currentTemp, 2)} °C / ${fmt(n.currentRh)}%</td>
           <td>${n.tempRange[0]} – ${n.tempRange[1]} °C</td>
-          <td>${n.buzzerActive ? '<span style="color:#dc2626;font-weight:700">CẢNH BÁO</span>' : '<span style="color:#059669;font-weight:700">ĐẠT CHUẨN</span>'}</td>
+          <td>${!Number.isFinite(n.currentTemp) ? 'Chưa có dữ liệu' : n.buzzerActive ? '<span style="color:#dc2626;font-weight:700">CẢNH BÁO</span>' : '<span style="color:#059669;font-weight:700">ĐẠT CHUẨN</span>'}</td>
         </tr>
       `;
     })

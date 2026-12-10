@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Edges, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { EspNodeState, PowerMode } from '../../types/simulation';
+import { fmt } from '../../utils/physics';
 
 interface Esp32Node3DProps {
   node: EspNodeState;
@@ -200,14 +201,14 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
                 <div className="flex h-[250px] flex-col items-center justify-between rounded-lg border-2 border-red-500/80 bg-[#111827] p-3">
                   <div className="text-sm font-bold tracking-wider text-red-400">NHIET DO</div>
                   <div className="font-mono text-5xl font-extrabold text-white">
-                    {node.currentTemp.toFixed(1)}
+                    {fmt(node.currentTemp, 1)}
                   </div>
                   <div className="text-xs font-semibold text-slate-400">do C</div>
                 </div>
                 <div className="flex h-[250px] flex-col items-center justify-between rounded-lg border-2 border-sky-400/80 bg-[#111827] p-3">
                   <div className="text-sm font-bold tracking-wider text-sky-300">DO AM</div>
                   <div className="font-mono text-5xl font-extrabold text-white">
-                    {Math.round(node.currentRh)}
+                    {fmt(node.currentRh, 0)}
                   </div>
                   <div className="text-xs font-semibold text-slate-400">%</div>
                 </div>
@@ -347,10 +348,10 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
           </div>
           <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-700">
             <span className={node.buzzerActive ? 'font-bold text-red-600' : 'font-semibold text-sky-700'}>
-              {node.currentTemp.toFixed(1)}°C
+              {fmt(node.currentTemp, 1)}°C
             </span>
             <span className="text-slate-300">|</span>
-            <span className="font-semibold text-teal-700">{node.currentRh.toFixed(1)}%</span>
+            <span className="font-semibold text-teal-700">{fmt(node.currentRh, 1)}%</span>
             {node.flashQueue.length > 0 && (
               <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800">
                 Ton: {node.flashQueue.length}

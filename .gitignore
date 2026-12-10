@@ -3,3 +3,8 @@ dist
 dist-ssr
 *.local
 .DS_Store
+.playwright-mcp
+# Backend: key thật của node + dữ liệu đo
+server/nodes.json
+server/*.db*
+__pycache__/

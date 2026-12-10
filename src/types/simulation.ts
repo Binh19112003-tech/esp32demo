@@ -94,6 +94,9 @@ export interface EspNodeState {
   softApActive: boolean;
   hbMissedSec: number;
   hbOfflineAlert: boolean;
+  mkt?: number | null;   // chỉ có ở chế độ Live: MKT do server tính
+  ngayDau?: string | null;   // chỉ có ở Live: ngày (giờ VN) có dữ liệu đầu tiên / gần nhất
+  ngayCuoi?: string | null;
 }
 
 export interface PiDatabaseRecord {
