@@ -108,6 +108,8 @@ const INITIAL_NODES: EspNodeState[] = [
     alarmConfirmed: false,
     offlineSeconds: 0,
     softApActive: false,
+    hbMissedSec: 0,
+    hbOfflineAlert: false,
   },
   {
     id: 'esp-2',
@@ -144,6 +146,8 @@ const INITIAL_NODES: EspNodeState[] = [
     alarmConfirmed: false,
     offlineSeconds: 0,
     softApActive: false,
+    hbMissedSec: 0,
+    hbOfflineAlert: false,
   },
   {
     id: 'esp-3',
@@ -180,6 +184,8 @@ const INITIAL_NODES: EspNodeState[] = [
     alarmConfirmed: false,
     offlineSeconds: 0,
     softApActive: false,
+    hbMissedSec: 0,
+    hbOfflineAlert: false,
   },
 ];
 
@@ -359,6 +365,12 @@ export function useSimulationEngine() {
 
       const updated = prevNodes.map((node) => {
         if (!node.powerOn) {
+          const nextHbMiss = isSampleTick ? node.hbMissedSec + 10 : node.hbMissedSec;
+          const nextHbAlert = nextHbMiss >= 90;
+          if (nextHbAlert && !node.hbOfflineAlert) {
+            pushLog(node.maNode, 'error', `HEARTBEAT TIMEOUT (90s): Miss 3 gói Heartbeat liên tiếp → NODE_OFFLINE!`);
+            pushAudit('NODE_OFFLINE', node.maNode, 'Mất 3 gói Heartbeat liên tiếp (90s timeout).');
+          }
           return {
             ...node,
             activeRoute: 'offline' as RouteStatus,
@@ -366,6 +378,8 @@ export function useSimulationEngine() {
             softWarning: false,
             alarmConfirmed: false,
             samples: [],
+            hbMissedSec: nextHbMiss,
+            hbOfflineAlert: nextHbAlert,
           };
         }
 
@@ -459,7 +473,7 @@ export function useSimulationEngine() {
           );
         }
 
-        // Auto-Fallback SoftAP after >30s offline
+        // Auto-Fallback SoftAP after >30s offline + Heartbeat 30s/90s timeout
         const nextOfflineSec = route === 'offline' ? node.offlineSeconds + 10 : 0;
         const nextSoftAp = nextOfflineSec >= 30;
         if (nextSoftAp && !node.softApActive) {
@@ -468,6 +482,12 @@ export function useSimulationEngine() {
             'warn',
             `Mất mạng > 30s → Tự bật Auto-Fallback SoftAP (${node.maNode}_RESCUE_AP) phục vụ xem tại chỗ!`
           );
+        }
+        const nextHbMiss = route === 'offline' ? node.hbMissedSec + 10 : 0;
+        const nextHbAlert = nextHbMiss >= 90;
+        if (nextHbAlert && !node.hbOfflineAlert) {
+          pushLog(node.maNode, 'error', `HEARTBEAT TIMEOUT (90s): Miss 3 gói Heartbeat → NODE_OFFLINE!`);
+          pushAudit('NODE_OFFLINE', node.maNode, 'Mất 3 gói Heartbeat liên tiếp (90s timeout).');
         }
 
         const nextSamples = [
@@ -515,6 +535,8 @@ export function useSimulationEngine() {
           alarmConfirmed: nextAlarmConfirmed,
           offlineSeconds: nextOfflineSec,
           softApActive: nextSoftAp,
+          hbMissedSec: nextHbMiss,
+          hbOfflineAlert: nextHbAlert,
           buzzerActive: nextAlarmConfirmed || physicsAlert,
           physicsAlert,
           heartbeatCount: isFlushTick ? node.heartbeatCount + 1 : node.heartbeatCount,

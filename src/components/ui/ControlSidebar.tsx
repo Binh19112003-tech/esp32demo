@@ -87,6 +87,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
   onChangeSpeed,
   onToggleDirectOnline,
   onSetBaseTemp,
+  onSetFault,
   onRunHeaterTest,
 }) => {
   const [expandedId, setExpandedId] = useState<EspNodeId | null>('esp-1');
@@ -272,6 +273,13 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                     <div className="mt-0.5 truncate text-[11px] text-slate-500">
                       {node.zone} • <span className="font-mono font-semibold text-slate-700">{node.currentTemp.toFixed(1)}°C</span> /{' '}
                       <span className="font-mono font-semibold text-slate-700">{node.currentRh.toFixed(1)}%</span>
+                      <span
+                        className={`ml-1.5 font-mono text-[10px] ${
+                          node.dewPoint > node.currentTemp ? 'font-bold text-red-600' : 'text-slate-400'
+                        }`}
+                      >
+                        (Td:{node.dewPoint.toFixed(1)}°C | AH:{node.absHumidity.toFixed(1)}g)
+                      </span>
                     </div>
                   </div>
                   {isOpen ? (
@@ -366,6 +374,52 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                         {node.heaterTesting ? 'Đang kiểm tra cảm biến...' : 'Kiểm tra cảm biến (SHT31)'}
                       </button>
                     )}
+
+                    {/* Heartbeat 30s/90s + Giả lập lỗi cảm biến (gọn) */}
+                    <div className="space-y-1.5 border-t border-slate-200 pt-2">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-semibold text-slate-600">Heartbeat (30s):</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono font-bold ${
+                            node.hbOfflineAlert
+                              ? 'bg-red-100 text-red-700'
+                              : node.hbMissedSec > 0
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          {node.hbOfflineAlert
+                            ? 'NODE_OFFLINE (≥90s)'
+                            : node.hbMissedSec > 0
+                              ? `Miss ${node.hbMissedSec}/90s`
+                              : 'OK (30s)'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            { id: 'none', label: 'Bình thường' },
+                            { id: 'physics_error', label: 'Lỗi Td>T' },
+                            { id: 'heater_stuck', label: 'Kẹt SHT31' },
+                            { id: 'cross_check_drift', label: 'Trôi chéo' },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            onClick={() => onSetFault(node.id, f.id)}
+                            className={`rounded border px-1 py-1 text-[10px] font-semibold transition ${
+                              node.faultMode === f.id
+                                ? f.id === 'none'
+                                  ? 'border-slate-700 bg-slate-800 text-white'
+                                  : 'border-red-600 bg-red-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

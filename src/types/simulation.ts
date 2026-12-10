@@ -92,6 +92,8 @@ export interface EspNodeState {
   alarmConfirmed: boolean;
   offlineSeconds: number;
   softApActive: boolean;
+  hbMissedSec: number;
+  hbOfflineAlert: boolean;
 }
 
 export interface PiDatabaseRecord {

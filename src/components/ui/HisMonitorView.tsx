@@ -546,6 +546,16 @@ Hãy tóm tắt ngắn gọn tình trạng và đề xuất CAPA (3 gạch đầ
 
       <div className="space-y-1 text-[10px] leading-relaxed text-slate-700">
         <div className="font-bold text-slate-900">{analysis.headline}</div>
+        <div
+          className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+            selectedNode.dewPoint > selectedNode.currentTemp
+              ? 'bg-red-100 text-red-700'
+              : 'bg-white/80 text-slate-600'
+          }`}
+        >
+          Td: {selectedNode.dewPoint.toFixed(1)}°C {selectedNode.dewPoint > selectedNode.currentTemp ? '>' : '≤'} T:{' '}
+          {selectedNode.currentTemp.toFixed(1)}°C • AH: {selectedNode.absHumidity.toFixed(1)} g/m³
+        </div>
         <div className="flex items-start gap-1 text-slate-600">
           <TrendingUp className="mt-0.5 h-3 w-3 shrink-0 text-indigo-600" />
           <span>{analysis.prediction}</span>
