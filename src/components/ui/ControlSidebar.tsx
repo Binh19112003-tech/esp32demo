@@ -339,11 +339,11 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                     {/* Các nút thử nghiệm dễ hiểu */}
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
-                        onClick={() => onSimulateBackfillOutage(node.id, 60)}
+                        onClick={() => onSimulateBackfillOutage(node.id, 90)}
                         className="flex items-center justify-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-orange-700 hover:bg-orange-50"
                       >
                         <Database className="h-3 w-3" />
-                        Thử mất mạng (60 mẫu)
+                        Thử mất mạng 15p (90 mẫu)
                       </button>
 
                       <button

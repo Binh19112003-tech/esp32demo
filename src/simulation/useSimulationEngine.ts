@@ -964,7 +964,7 @@ export function useSimulationEngine() {
   );
 
   const simulateBackfillOutage = useCallback(
-    (id: EspNodeId, count = 60) => {
+    (id: EspNodeId, count = 90) => {
       const nowMs = Date.now();
       setNodes((prev) => {
         const next = prev.map((n) => {
