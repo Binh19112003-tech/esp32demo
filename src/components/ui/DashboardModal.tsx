@@ -11,7 +11,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { ApiExchangeLog, AuditEntry, EspNodeState, FLASH_CONFIG, FlashInterval, PiDatabaseRecord, SystemLog, tonCua } from '../../types/simulation';
+import { ApiExchangeLog, AuditEntry, EspNodeState, FLASH_CONFIG, FlashInterval, PiDatabaseRecord, SystemLog, tonCua, vuotNguongCua } from '../../types/simulation';
 import { calcMKT, exportGspCsv, exportGspPdfPrint } from '../../utils/gspReport';
 import { fmt } from '../../utils/physics';
 import { AiCapaPanel } from './AiCapaPanel';
@@ -48,6 +48,7 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
 }) => {
   const [viewModeState, setViewMode] = useState<'his' | 'gsp' | 'ai'>('his');
   const viewMode = live && viewModeState === 'ai' ? 'his' : viewModeState;
+  const coVuotNguong = nodes.some(vuotNguongCua);
   const [rightTab, setRightTab] = useState<'api' | 'serial' | 'audit'>('api');
   if (!open) return null;
 
@@ -62,8 +63,16 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-      <div className="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#FAF5EC] shadow-2xl">
+    <div
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm ${
+        coVuotNguong ? 'bg-red-950/60' : 'bg-slate-900/50'
+      }`}
+    >
+      <div
+        className={`flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-[#FAF5EC] shadow-2xl ${
+          coVuotNguong ? 'animate-khung-do border-4 border-red-600' : 'border border-slate-300'
+        }`}
+      >
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-6 py-3">
           <div className="flex items-center gap-3">
@@ -124,6 +133,23 @@ export const DashboardModal: React.FC<DashboardModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Thanh cảnh báo: có node vượt ngưỡng -> đỏ nhấp nháy liên tục */}
+        {coVuotNguong && (
+          <div role="alert" className="flex animate-nen-do items-center gap-3 bg-red-600 px-6 py-2.5 text-base font-extrabold text-white">
+            <AlertTriangle className="h-6 w-6 shrink-0 animate-nhay-manh" />
+            <div className="flex flex-wrap gap-x-5 gap-y-0.5">
+              {nodes.filter(vuotNguongCua).map((n) => (
+                <span key={n.id}>
+                  {n.alarmConfirmed ? 'BÁO ĐỘNG' : 'VƯỢT NGƯỠNG'}: {n.maNode} {fmt(n.currentTemp, 1)}°C / {fmt(n.currentRh, 1)}%
+                  <span className="font-medium text-red-100">
+                    {' '}(ngưỡng {n.tempRange[0]}–{n.tempRange[1]}°C, {n.rhRange[0]}–{n.rhRange[1]}%)
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Content */}
         {viewMode === 'his' ? (

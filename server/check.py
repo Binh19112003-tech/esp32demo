@@ -135,9 +135,11 @@ try:
     _, _, res = req('GET', '/api/records?maNode=ESP02&buoc=thang&tuNgay=2026-12-01&denNgay=2026-12-31')
     assert res['buoc'] == 'thang' and [r['thoiGian'] for r in res['rows']] == ['2026-12'] and res['rows'][0]['n'] == 3
 
-    # buoc=auto (mặc định): server tự chọn theo độ dài khoảng
+    # buoc=auto (mặc định): server tự chọn theo phần khoảng thật sự có dữ liệu
     _, _, res = req('GET', '/api/records?maNode=ESP01&tuNgay=2026-12-09&denNgay=2026-12-09')
-    assert res['buoc'] == 300, res['buoc']                         # 1 ngày -> 5 phút (288 điểm)
+    assert res['buoc'] == 1, res['buoc']                           # hỏi 1 ngày, dữ liệu 07:00-08:00 -> từng bản ghi
+    _, _, res = req('GET', '/api/records?tuNgay=2026-12-09&denNgay=2026-12-09')
+    assert res['buoc'] == 300, res['buoc']                         # mọi node: theo cả ngày -> 5 phút (288 điểm)
     assert req('GET', '/api/records?buoc=abc')[0] == 400
 
     # Danh sách ngày + độ đầy đủ: 08:00:00 & 08:00:10 -> đủ 100% trong khung, phủ 3/8640 ngày

@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Edges, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
-import { EspNodeState, PowerMode, tonCua } from '../../types/simulation';
+import { EspNodeState, PowerMode, tonCua, vuotNguongCua } from '../../types/simulation';
 import { fmt } from '../../utils/physics';
 
 interface Esp32Node3DProps {
@@ -22,13 +22,18 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
   const beaconRef = useRef<THREE.Mesh>(null);
   const buzzerWaveRef = useRef<THREE.Mesh>(null);
   const doorPivotRef = useRef<THREE.Group>(null);
+  const ledRef = useRef<THREE.MeshBasicMaterial>(null);
 
   const isMesh = node.activeRoute.startsWith('mesh:');
   const isOffline = node.activeRoute === 'offline';
   const isBlackout = powerMode === 'blackout' || !node.powerOn;
+  const mauLed = isBlackout ? '#334155' : isOffline ? '#EF4444' : isMesh ? '#F97316' : '#10B981';
+  const ledNhayDo = vuotNguongCua(node) && !isBlackout;
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
+    // LED trạng thái: vượt ngưỡng -> nhấp nháy đỏ ~2.5 lần/giây
+    ledRef.current?.color.set(ledNhayDo ? (Math.floor(t * 5) % 2 ? '#EF4444' : '#450A0A') : mauLed);
     if (doorPivotRef.current) {
       const targetAngle = node.doorOpen ? -Math.PI * 0.58 : 0;
       doorPivotRef.current.rotation.y = THREE.MathUtils.lerp(
@@ -219,7 +224,7 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
                 <div className="font-mono text-xs text-lime-400">
                   {node.softApActive
                     ? `AP: ${node.maNode}_RESCUE_AP`
-                    : `WiFi: ${isOffline ? 'MAT KET NOI' : `192.168.1.${100 + Number(node.maNode.slice(-1))}`}`}
+                    : `WiFi: ${isOffline ? 'MAT KET NOI' : node.ipLive ?? `192.168.1.${100 + Number(node.maNode.slice(-1))}`}`}
                 </div>
                 <div
                   className={`mt-1 text-lg font-bold ${
@@ -245,11 +250,9 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
         </mesh>
 
         {/* Status LED on ESP32 */}
-        <mesh position={[0.32, 0.05, 0.46]}>
+        <mesh position={[0.32, 0.05, 0.46]} scale={ledNhayDo ? 1.8 : 1}>
           <boxGeometry args={[0.06, 0.03, 0.06]} />
-          <meshBasicMaterial
-            color={isBlackout ? '#334155' : isOffline ? '#EF4444' : isMesh ? '#F97316' : '#10B981'}
-          />
+          <meshBasicMaterial ref={ledRef} color={mauLed} />
         </mesh>
       </group>
 
@@ -333,18 +336,28 @@ export const Esp32Node3D: React.FC<Esp32Node3DProps> = ({
       <Html position={[0, 0.85, 0]} center distanceFactor={9.5} zIndexRange={[10, 0]}>
         <div
           onClick={onSelect}
-          className={`cursor-pointer select-none whitespace-nowrap rounded-xl border px-2.5 py-1.5 shadow-md transition-all ${
+          className={`relative cursor-pointer select-none whitespace-nowrap rounded-xl border px-2.5 py-1.5 shadow-md transition-all ${
             selected
               ? 'border-orange-500 bg-white ring-2 ring-orange-400/50'
               : 'border-slate-300 bg-white/95 hover:border-slate-400'
           }`}
         >
+          {/* Vượt ngưỡng: viền đỏ nhấp nháy quanh thẻ (chữ không bị mờ theo) */}
+          {vuotNguongCua(node) && (
+            <span className="pointer-events-none absolute -inset-1 animate-nhay-manh rounded-xl bg-red-500/15 shadow-[0_0_16px_4px_rgba(220,38,38,.8)] ring-4 ring-red-600" />
+          )}
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-tight text-slate-800">
             <span className={`inline-block h-2 w-2 rounded-full ${statusDotColor}`} />
             <span>{node.maNode}</span>
             <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-semibold text-slate-600">
               {node.sensorModel}
             </span>
+            {vuotNguongCua(node) && (
+              <span className="relative ml-auto flex h-3 w-3" role="img" aria-label="Vượt ngưỡng">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 animate-nhay-manh rounded-full bg-red-600" />
+              </span>
+            )}
           </div>
           <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-700">
             <span className={node.buzzerActive ? 'font-bold text-red-600' : 'font-semibold text-sky-700'}>

@@ -59,7 +59,7 @@ export interface FlashRecord {
 
 export interface EspNodeState {
   id: EspNodeId;
-  maNode: 'ESP01' | 'ESP02' | 'ESP03';
+  maNode: string;   // Mô phỏng: ESP01-03; Live: mã node thật trong server/nodes.json
   name: string;
   zone: string;
   sensorModel: 'DHT11' | 'SHT31' | 'SHT45' | 'SHT31-D' | 'SHT4x';
@@ -98,10 +98,14 @@ export interface EspNodeState {
   ngayDau?: string | null;   // chỉ có ở Live: ngày (giờ VN) có dữ liệu đầu tiên / gần nhất
   ngayCuoi?: string | null;
   tonLive?: number;   // chỉ có ở Live: số bản ghi chờ gửi trong flash do thiết bị báo (heartbeat)
+  ipLive?: string | null;   // chỉ có ở Live: IP thiết bị báo trong heartbeat
 }
 
 // Số bản ghi chờ gửi để hiển thị: Live lấy theo heartbeat, Mô phỏng lấy theo hàng đợi mô phỏng
 export const tonCua = (n: EspNodeState): number => n.tonLive ?? n.flashQueue.length;
+
+// Đang ngoài ngưỡng (đang ân hạn τ_g hoặc đã báo động). Live: theo cờ server; Mô phỏng: theo bản mô phỏng.
+export const vuotNguongCua = (n: EspNodeState): boolean => n.softWarning || n.alarmConfirmed;
 
 export interface PiDatabaseRecord {
   id: string;

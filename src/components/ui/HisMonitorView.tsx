@@ -64,12 +64,14 @@ function SvgLineChart({
   color,
   unit,
   title,
+  range,
 }: {
   values: number[];
   labels: string[];
   color: string;
   unit: string;
   title: string;
+  range?: [number, number];   // ngưỡng cảnh báo [min, max] -> 2 đường nét đứt
 }) {
   const width = 560;
   const height = 115;
@@ -87,17 +89,18 @@ function SvgLineChart({
     );
   }
   const data = values;
-  const minVal = Math.min(...data) - 0.5;
-  const maxVal = Math.max(...data) + 0.5;
+  const tamNhin = range ? [...data, ...range] : data;   // trục Y luôn chứa cả 2 ngưỡng
+  const minVal = Math.min(...tamNhin) - 0.5;
+  const maxVal = Math.max(...tamNhin) + 0.5;
   const span = Math.max(1, maxVal - minVal);
+  const yCua = (v: number) => padT + (1 - (v - minVal) / span) * (height - padT - padB);
 
   const pts = data.map((v, i) => {
     const x =
       data.length === 1
         ? padL + (width - padL - padR) / 2
         : padL + (i / (data.length - 1)) * (width - padL - padR);
-    const y = padT + (1 - (v - minVal) / span) * (height - padT - padB);
-    return { x, y, v, label: labels[i] ?? '' };
+    return { x, y: yCua(v), v, label: labels[i] ?? '' };
   });
 
   const polyline = pts.map((p) => `${p.x},${p.y}`).join(' ');
@@ -119,6 +122,16 @@ function SvgLineChart({
             </g>
           );
         })}
+
+        {/* Ngưỡng cảnh báo */}
+        {range?.map((v, idx) => (
+          <g key={`nguong-${idx}`}>
+            <line x1={padL} y1={yCua(v)} x2={width - padR} y2={yCua(v)} stroke="#DC2626" strokeWidth="1.2" strokeDasharray="5 4" />
+            <text x={width - padR} y={yCua(v) - 3} fontSize="9" fill="#DC2626" textAnchor="end">
+              {`${idx === 0 ? 'Min' : 'Max'} ${v}${unit}`}
+            </text>
+          </g>
+        ))}
 
         {/* Line */}
         {pts.length > 1 && (
@@ -478,6 +491,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                   color="#2563EB"
                   unit="°C"
                   title="Nhiệt độ (°C)"
+                  range={selectedNode.tempRange}
                 />
                 <SvgLineChart
                   values={chartPoints.rhs}
@@ -485,6 +499,7 @@ export const HisMonitorView: React.FC<HisMonitorViewProps> = ({ nodes, dbRecords
                   color="#10B981"
                   unit="%"
                   title="Độ ẩm (%)"
+                  range={selectedNode.rhRange}
                 />
               </div>
             </div>
