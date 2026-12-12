@@ -104,11 +104,11 @@ class GetHistory:
         self._repo, self._clock = repo, clock
 
     def execute(self, ma_node: str | None, start: int | None, end: int | None, step: Step | None) -> HistoryResult:
-        """step: số giây (1 = từng bản ghi), DAY, MONTH, hoặc None = tự chọn theo độ dài khoảng."""
+        """step: số giây (1 = từng bản ghi), DAY, MONTH, hoặc None = tự chọn theo độ dài khoảng có dữ liệu."""
         end = int(self._clock()) if end is None else end
         start = end - 3600 if start is None else start
         if step is None:
-            step = calc.choose_step(end - start)
+            step = calc.choose_step(self._data_span(ma_node, start, end))
         if step in (DAY, MONTH):
             rows = self._repo.history_calendar(ma_node, start, end, str(step), MAX_HISTORY_ROWS)
         else:
@@ -116,6 +116,17 @@ class GetHistory:
             rows = self._repo.history(ma_node, start, end, step, MAX_HISTORY_ROWS)
         return HistoryResult(step, rows, truncated=len(rows) >= MAX_HISTORY_ROWS)
 
+    def _data_span(self, ma_node: str | None, start: int, end: int) -> int:
+        """Độ dài phần khoảng [start, end] thật sự có dữ liệu của node: hỏi cả ngày hôm nay mà mới có
+        15 phút dữ liệu thì gộp theo 15 phút đó (từng bản ghi), không gộp 5 phút như cả ngày."""
+        span = end - start
+        if ma_node is None:
+            return span
+        info = self._repo.latest_per_node().get(ma_node)   # ponytail: quét mọi node, đủ nhanh với vài node
+        if info is None:
+            return span
+        latest, _, first = info
+        return max(0, min(end, latest.measured_at) - max(start, first)) or span
 
 class GetDailySummary:
     """Bảng ngày có dữ liệu + độ đầy đủ (chứng minh 'data completeness' cho GSP)."""

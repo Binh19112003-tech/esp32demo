@@ -1,4 +1,4 @@
-// ESP32-2432S028 (LCD 2.8") + DHT11
+// ESP32-2432S028 (LCD 2.8") + SHT31 (I2C)
 // Mỗi 10 giây đo 1 lần, rồi tuỳ phương thức chọn ở trang cấu hình:
 //   - API    : gửi POST lên máy chủ, hiển thị message máy chủ trả về lên LCD
 //   - Thẻ SD : ghi vào /data/YYYY-MM-DD.csv trên thẻ (mở được bằng Excel)
@@ -20,7 +20,7 @@
 #include <Preferences.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>  // Thư viện: "Adafruit GFX Library"
-#include <DHT.h>           // Thư viện: "DHT sensor library" (Adafruit) + "Adafruit Unified Sensor"
+#include <Wire.h>          // SHT31 đọc trực tiếp qua I2C, không cần thư viện riêng
 #include <ArduinoJson.h>   // Thư viện: "ArduinoJson" (Benoit Blanchon), bản 7.x
 #include <WebServer.h>
 #include <DNSServer.h>
@@ -96,10 +96,11 @@ SPIClass hspi(HSPI);
   Adafruit_ILI9341 tft(&hspi, TFT_DC, TFT_CS, -1);
 #endif
 
-// ====== DHT11 - cổng CN1 (GPIO 27) ======
-#define DHT_PIN  27
-#define DHT_TYPE DHT11
-DHT dht(DHT_PIN, DHT_TYPE);
+// ====== SHT31 (I2C) - cổng CN1: SDA = GPIO 27, SCL = GPIO 22 ======
+#define SHT_SDA  27
+#define SHT_SCL  22
+#define SHT_ADDR 0x44                    // chân ADDR nối GND (nối VCC thì 0x45)
+const char* TEN_CAM_BIEN = "SHT31";
 
 // ====== Màu (RGB565) ======
 #define DEN        0x0000
@@ -208,7 +209,7 @@ void setup() {
   tft.setRotation(1);
 
   pinMode(NUT_BOOT, INPUT_PULLUP);
-  dht.begin();
+  Wire.begin(SHT_SDA, SHT_SCL, 100000);
 
   setenv("TZ", "ICT-7", 1);   // giờ Việt Nam (GMT+7)
   tzset();

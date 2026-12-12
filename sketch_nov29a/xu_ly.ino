@@ -10,7 +10,7 @@ KetQua xuLyMot(const BanGhi& b, bool hienMessage) {
 // ---------------- Mỗi 10 giây: đo + ghi vào hàng đợi flash ----------------
 void doVaXuLy() {
   if (!docCamBien()) {
-    thongDiep = "Khong doc duoc DHT11"; mauThongDiep = DO;
+    thongDiep = String("Khong doc duoc ") + TEN_CAM_BIEN; mauThongDiep = DO;
     Serial.println(thongDiep);
     return;
   }

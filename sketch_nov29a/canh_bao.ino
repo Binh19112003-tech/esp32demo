@@ -1,5 +1,5 @@
 // Báo động tại chỗ theo bài báo Eq. 5 - chống báo động giả khi mở cửa tủ, nhưng vẫn ghi đủ mọi số đo.
-// Chỉ dùng phần cứng đang có (DHT11 + màn hình). Chưa có công tắc cửa nên "cửa mở" được nhận biết qua
+// Chỉ dùng phần cứng đang có (SHT31 + màn hình). Chưa có công tắc cửa nên "cửa mở" được nhận biết qua
 // nhiệt độ / độ ẩm tăng vọt - bài báo cho phép: "door = OPEN (or rapid |dT/dt| and |dRH/dt| transients)".
 //
 //   Báo động = ngoài ngưỡng VÀ ( ngoài ngưỡng liên tục > τ_g  HOẶC  (cửa đã đóng VÀ dT/dt >= 0) )
@@ -8,7 +8,7 @@
 // - Máy nén hỏng: nhiệt độ tăng từ từ (không tăng vọt) và không lạnh lại -> báo động sau ~30 s, không chờ τ_g.
 // - Đã báo động thì giữ cho tới khi số đo về lại trong ngưỡng (không nhấp nháy bật/tắt).
 
-// ponytail: ngưỡng nhận biết theo tủ lạnh + DHT11 (bước 0.1 °C, 1 %RH); đổi cảm biến/tủ thì chỉnh lại.
+// ponytail: ngưỡng chọn cho tủ lạnh + DHT11 (bước 0.1 °C, 1 %RH), vẫn dùng cho SHT31 (nhiễu thấp hơn); đổi tủ thì chỉnh lại.
 const float NHAY_T_MO_CUA = 0.3;          // °C tăng trong 1 chu kỳ 10 s -> coi như cửa vừa mở
 const float NHAY_H_MO_CUA = 3.0;          // %RH tăng trong 1 chu kỳ 10 s
 const unsigned long CUA_DONG_SAU = 30000; // hết tăng vọt 30 s -> coi như cửa đã đóng

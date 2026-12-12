@@ -110,6 +110,8 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
   const imLang = a?.giayImLang ?? 0;
   return {
     ...tpl,
+    maNode: a?.maNode ?? tpl.maNode,
+    name: a?.maNode ?? tpl.name,
     zone: a?.khuVuc ?? tpl.zone,
     sensorModel: (a?.camBien ?? tpl.sensorModel) as EspNodeState['sensorModel'],
     tempRange: a ? [a.tMin, a.tMax] : tpl.tempRange,
@@ -131,6 +133,7 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
     faultMode: 'none',
     physicsAlert: !!a?.loiCamBien,
     tonLive: a?.heartbeat?.ton ?? undefined,
+    ipLive: a?.heartbeat?.ip ?? null,
     heaterTesting: false,
     heaterTestResult: 'idle',
     heaterDelta: 0,
@@ -148,7 +151,15 @@ function toNode(tpl: EspNodeState, a: ApiNode | undefined): EspNodeState {
   };
 }
 
-// templates: 3 node của bản mô phỏng (giữ vị trí 3D); node nào backend không có dữ liệu thì hiện offline "--"
+// Gán node của server vào 3 ô 3D: trùng mã (ESP01-03) thì vào đúng ô đó, node tên khác lấp ô còn trống theo thứ tự.
+// ponytail: cảnh 3D chỉ có 3 ô, node thứ 4 trở đi không hiện ở cảnh/dashboard (LiveSidebar vẫn liệt kê đủ).
+export function ganVaoO(templates: EspNodeState[], api: ApiNode[]): (ApiNode | undefined)[] {
+  const o = templates.map((tpl) => api.find((a) => a.maNode === tpl.maNode));
+  const conLai = api.filter((a) => !o.includes(a));
+  return o.map((a) => a ?? conLai.shift());
+}
+
+// templates: 3 node của bản mô phỏng (giữ vị trí 3D); ô nào không có node thật thì hiện offline "--"
 export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
   const [apiNodes, setApiNodes] = useState<ApiNode[]>([]);
   const [rows, setRows] = useState<ApiRow[]>([]);
@@ -186,7 +197,10 @@ export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
   }, [enabled]);
 
   const nodes = useMemo(
-    () => templates.map((tpl) => toNode(tpl, apiNodes.find((a) => a.maNode === tpl.maNode))),
+    () => {
+      const o = ganVaoO(templates, apiNodes);
+      return templates.map((tpl, i) => toNode(tpl, o[i]));
+    },
     [templates, apiNodes]
   );
 
@@ -194,7 +208,7 @@ export function useLiveData(enabled: boolean, templates: EspNodeState[]) {
     () =>
       rows.flatMap((r) => {
         const n = nodes.find((x) => x.maNode === r.maNode);
-        return n ? [toRecord(r, n.id, n.zone)] : [];   // ponytail: chỉ ESP01-03 có chỗ trong cảnh 3D
+        return n ? [toRecord(r, n.id, n.zone)] : [];   // node không có ô 3D (thứ 4 trở đi) bị bỏ qua
       }),
     [rows, nodes]
   );

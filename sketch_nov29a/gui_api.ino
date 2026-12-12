@@ -27,7 +27,7 @@ KetQua guiMot(const BanGhi& b, bool hienMessage) {
   gui["ton"]     = soTon();
   gui["ghiDe"]   = soGhiDe;
   gui["ip"]      = WiFi.localIP().toString();
-  gui["camBien"] = "DHT11";
+  gui["camBien"] = TEN_CAM_BIEN;
   String body;
   serializeJson(gui, body);
 
